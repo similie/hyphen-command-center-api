@@ -141,6 +141,25 @@ test("a new route that nobody wrote a rule for is refused, even for an admin", a
   }
 });
 
+test("the map on the home page gets every device, in batches, for everyone who may see devices", async () => {
+  const made = [await createDevice(), await createDevice(), await createDevice()].map((d) => d.id);
+  for (const as of [VISITOR, MANAGER, USER_MANAGER, ADMIN]) {
+    const res = await call("GET", "devices/stream-batch/2", { as });
+    assert.equal(res.status, 200, `role ${as}`);
+    const batches = res.text.trim().split("\n").map((line) => JSON.parse(line));
+    assert.ok(batches.every((batch) => batch.length <= 2));
+    const ids = batches.flat().map((d) => d.id);
+    assert.ok(made.every((id) => ids.includes(id)));
+  }
+  assert.equal((await call("GET", "devices/stream-batch/2", { as: ROLE.GUEST })).status, 403);
+  // Only the request the map makes. The rest of what this route can do is for admins.
+  for (const query of [{ sort: "name ASC" }, { where: { name: "x" } }, { populate: "*" }, { limit: "1" }])
+    assert.equal((await call("GET", "devices/stream-batch/2", { as: VISITOR, query })).status, 403, JSON.stringify(query));
+  for (const size of ["0", "-1", "abc", "1.5", "100000", "%31%00"])
+    assert.ok([403, 400, 404].includes((await call("GET", `devices/stream-batch/${size}`, { as: VISITOR })).status), size);
+  assert.equal((await call("GET", "devices/stream", { as: VISITOR })).status, 403);
+});
+
 test("another way of writing an address doesn't get around its rule", async () => {
   for (const path of ["DEVICES", "devices/", "devices//", "certificates/download/%61", "Certificates/Download/a/", "devices/%2e%2e/devices"]) {
     const { status } = await call("GET", path, { as: ROLE.GUEST });

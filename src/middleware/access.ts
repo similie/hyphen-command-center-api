@@ -125,6 +125,13 @@ const removesForwarderValue: Check = async ({ params }) => {
 };
 
 /**
+ * The map on the home page loads every device in batches, and asks for nothing
+ * else. The size matters: the library doesn't survive one that isn't a number.
+ */
+const readsForMap: Check = async ({ query, params }) =>
+  !Object.keys(query).length && /^[1-9]\d{0,2}$/.test(params.limiter);
+
+/**
  * Who may use each route, by controller and method name. A route that isn't
  * here is refused for everyone, so a new one needs a line before it works.
  */
@@ -138,6 +145,7 @@ const buildRules = () => {
   allow(DeviceController, {
     ...reads(VISITOR),
     ...streams(),
+    streamBatch: { from: ADMIN, or: [VISITOR, readsForMap] },
     ...changes(MANAGER),
     getDeviceStatistics: VISITOR,
     getDeviceDetails: VISITOR,
