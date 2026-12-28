@@ -11,6 +11,7 @@ import { applyAccessRules } from "../middleware/access";
 import { allowOrigins } from "../middleware/origins";
 import { hideDatabaseDetails } from "./errors";
 import { checkSettings } from "./settings";
+import { checkTables, databaseSettings } from "./tables";
 
 export const startServer = async () => {
   checkSettings();
@@ -30,16 +31,8 @@ export const startServer = async () => {
     middleware: [allowOrigins, AuthMiddleware],
   });
 
-  await ellipsies.setDataSource(
-    {
-      database: process.env.DB_DATABASE || "hyphen_api",
-      username: process.env.DB_USER || "postgres",
-      password: process.env.DB_PASSWORD || "postgres",
-      host: process.env.DB_HOST || "localhost",
-      port: process.env.DB_PORT ? +process.env.DB_PORT : 5432,
-    },
-    { synchronize: process.env.NODE_ENV !== "production" },
-  );
+  await checkTables();
+  await ellipsies.setDataSource(databaseSettings(), { synchronize: false });
 
   console.log(
     `🚀 CommandCenter API running on http://localhost:${servicePort}${routePrefix}`,

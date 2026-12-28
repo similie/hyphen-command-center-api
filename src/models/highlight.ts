@@ -1,0 +1,29 @@
+import { Column, EllipsiesBaseModelUUID, Entity } from "@similie/ellipsies";
+import type { HighlightDisplay, HighlightSource } from "./types";
+
+/**
+ * Something a fleet measures, such as "Temperature", and where it comes from.
+ * People set these up. A value that no highlight points at is stored and
+ * forwarded as always, but it has no meaning here.
+ */
+@Entity("highlight", { schema: "public" })
+export default class Highlight extends EllipsiesBaseModelUUID {
+  @Column("varchar", { name: "name", unique: true })
+  public name: string;
+
+  @Column("varchar", { name: "unit", default: "" })
+  public unit: string;
+
+  @Column("integer", { name: "decimals", default: 1 })
+  public decimals: number;
+
+  @Column("varchar", { name: "show", default: "line" })
+  public show: HighlightDisplay;
+
+  /** The first highlight a device has is its main reading. */
+  @Column("integer", { name: "position", default: 0 })
+  public position: number;
+
+  @Column("jsonb", { name: "sources", default: () => "'[]'" })
+  public sources: HighlightSource[];
+}

@@ -18,10 +18,12 @@ import {
   ForwardMapController,
   ForwardTemplateController,
   HeartbeatController,
+  HighlightController,
   IdentityCertificatesController,
   ParameterValueController,
   RepositoryController,
   SensorController,
+  SiteController,
 } from "../controllers";
 import {
   Device,
@@ -53,7 +55,12 @@ const reads = (rule: Rule) =>
 /** These write straight to the response, so they skip `withoutSecrets`. */
 const streams = () => give(ADMIN, Fn.STREAM, Fn.STREAM_BATCH);
 /** The generated routes that change something. */
-const changes = (rule: Rule) =>
+const changes = (rule: Rule) => ({
+  ...changesWhole(rule),
+  ...give(rule, Fn.POPULATE, Fn.DEPOPULATE),
+});
+/** Without the two that change one item in a list, which nothing checks. */
+const changesWhole = (rule: Rule) =>
   give(
     rule,
     Fn.CREATE,
@@ -62,8 +69,6 @@ const changes = (rule: Rule) =>
     Fn.DESTROY,
     Fn.DESTROY_ONE,
     Fn.SEEK,
-    Fn.POPULATE,
-    Fn.DEPOPULATE,
   );
 
 const isId = (value: unknown): value is UUID =>
@@ -141,6 +146,8 @@ const buildRules = () => {
     getDeviceStatistics: VISITOR,
     getDeviceDetails: VISITOR,
     getDeviceSensors: VISITOR,
+    latest: VISITOR,
+    setSensor: MANAGER,
     rebuildCertificate: MANAGER,
     updateTimezoneOnDevice: MANAGER,
     addSensorToDevice: MANAGER,
@@ -162,7 +169,10 @@ const buildRules = () => {
     ...reads(VISITOR),
     ...streams(),
     ...changes(USER_MANAGER),
+    usage: VISITOR,
   });
+  allow(HighlightController, { ...reads(VISITOR), ...changesWhole(USER_MANAGER) });
+  allow(SiteController, { ...reads(VISITOR), ...changesWhole(MANAGER) });
   allow(DeviceProfileController, { ...reads(VISITOR), ...changes(USER_MANAGER) });
   allow(ForwarderController, {
     ...reads(MANAGER),

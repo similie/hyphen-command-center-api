@@ -55,3 +55,25 @@ export const createDevice = async (values = {}) => {
   if (!res.json?.id) throw new Error(`No device: ${res.status} ${res.text}`);
   return res.json;
 };
+
+/** Makes a record through the API and fails loudly when it can't. */
+export const make = async (path, body, as = ROLE.ADMIN) => {
+  const res = await call("POST", path, { as, body });
+  if (!res.json?.id) throw new Error(`Nothing made at ${path}: ${res.status} ${res.text}`);
+  return res.json;
+};
+export const until = async (what, check) => {
+  for (let i = 0; i < 100; i++) {
+    const value = await check();
+    if (value) return value;
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  throw new Error(`Still waiting: ${what}`);
+};
+/** A reading that has arrived and is stored. */
+export const reading = async (identity, content, topic = `Hy/Post/Reading/${identity}`) => {
+  const count = async () => (await sql("select count(*)::int as n from device_streams where device = $1", [identity]))[0].n;
+  const before = await count();
+  await deviceMessage(topic, typeof content === "string" ? content : JSON.stringify({ device: identity, ...content }));
+  await until("the message is stored", async () => (await count()) > before);
+};

@@ -36,11 +36,16 @@ const none = (...keys) => Object.fromEntries(keys.map((k) => [k, NOBODY]));
 const RAW = ["GET /stream", "GET /stream-batch/:limiter"]; // these skip the step that hides secrets
 const READS = ["GET ", `GET /${id}`, "GET /schema", "GET /count", "GET /sum/:attr", "GET /avg/:attr", ...RAW];
 
+// Adding to a list one id at a time would skip the checks on what is saved.
+const NO_LISTS = none(`PUT /${id}/:attr/${value}`, `DELETE /${id}/:attr/${value}`, ...RAW);
+
 const TABLE = {
   ...generated("devices", VISITOR, MANAGER, {
     "GET /statistics": VISITOR,
     "GET /details/:identity": VISITOR,
     "GET /sensor/:id": VISITOR,
+    "GET /latest": VISITOR,
+    "PUT /sensor-setting": MANAGER,
     "POST /invalidate-certificate": MANAGER,
     "POST /timezone": MANAGER,
     "POST /sensor": MANAGER,
@@ -62,7 +67,9 @@ const TABLE = {
     "POST /publish": MANAGER,
     ...none(...RAW),
   }),
-  ...generated("sensors", VISITOR, USER_MANAGER),
+  ...generated("sensors", VISITOR, USER_MANAGER, { "GET /usage": VISITOR }),
+  ...generated("highlights", VISITOR, USER_MANAGER, NO_LISTS),
+  ...generated("sites", VISITOR, MANAGER, NO_LISTS),
   ...generated("deviceprofiles", VISITOR, USER_MANAGER, none(...RAW)),
   ...generated("forwarders", MANAGER, USER_MANAGER),
   ...generated("forwardtemplates", MANAGER, USER_MANAGER),

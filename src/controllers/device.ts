@@ -22,6 +22,14 @@ import { Device, DeviceProfile } from "../models/device";
 import { UUID } from "@similie/hyphen-command-server-types";
 import { DeviceConfig, SourceRepository } from "src/models";
 import { DeviceSensor, Sensor } from "src/models/sensor";
+import DeviceSensorSetting from "src/models/device-sensor-setting";
+import { checkDeviceSite, forgetSource } from "src/services/check";
+import {
+  latestReadings,
+  saveSensorSetting,
+  type LatestReading,
+} from "src/services/readings";
+import { CheckedController } from "./checked";
 import { PlatformIOBuilder } from "src/services";
 import { DeviceContentItems } from "../models/types";
 
@@ -64,9 +72,12 @@ export class RepositoryController extends EllipsiesController<SourceRepository> 
 }
 
 @EllipsiesExtends("deviceprofiles")
-export class DeviceProfileController extends EllipsiesController<DeviceProfile> {
+export class DeviceProfileController extends CheckedController<DeviceProfile> {
   public constructor() {
     super(DeviceProfile);
+  }
+  protected override async onRemoval(ids: string[]) {
+    return () => forgetSource("profile", ids);
   }
 }
 
@@ -84,27 +95,35 @@ export class DeviceController extends EllipsiesController<Device> {
   })
   public override async create(@Body() body: Partial<Device>): Promise<Device> {
     checkIdentity(body);
+    await checkDeviceSite(body);
     const device = await Device.createDevice(body);
     return device;
   }
 
   public override async seek(body: IModelSeekValues<Device>) {
     checkIdentity(body?.initialValues);
+    await checkDeviceSite(body?.initialValues);
     return super.seek(body);
   }
 
   public override async update(body: IModelUpdateValues<Device>) {
     checkIdentity(body?.update);
-    return super.update(body);
+    await checkDeviceSite(body?.update);
+    const devices = await super.update(body);
+    await Device.forget([devices ?? []].flat() as Device[]);
+    return devices;
   }
 
   public override async updateOne(id: number, body: Partial<Device>) {
-    if (body?.identity !== undefined) {
-      const where = { id: id as unknown as UUID };
-      const current = await Device.findOne({ where });
-      if (body.identity !== current?.identity) checkIdentity(body);
+    await checkDeviceSite(body);
+    const where = { id: id as unknown as UUID };
+    const current = await Device.findOne({ where });
+    if (body?.identity !== undefined && body.identity !== current?.identity) {
+      checkIdentity(body);
     }
-    return super.updateOne(id, body);
+    const device = await super.updateOne(id, body);
+    if (current) await Device.forget([current]);
+    return device;
   }
 
   public override async destroyOne(
@@ -143,8 +162,30 @@ export class DeviceController extends EllipsiesController<Device> {
   @Get("/sensor/:id")
   public async getDeviceSensors(
     @Param("id") deviceId: string,
-  ): Promise<{ device: Device; sensors: Sensor[] }> {
+  ): Promise<{
+    device: Device;
+    sensors: Sensor[];
+    settings: DeviceSensorSetting[];
+  }> {
     return Device.getSensorsForDevice(deviceId);
+  }
+
+  /**
+   * The last reading of each device, as it was sent, with the sensors and
+   * settings that say how to read it. For one site, profile, sensor or device,
+   * or for all of them.
+   */
+  @Get("/latest")
+  public async latest(@Req() req: ExpressRequest): Promise<LatestReading[]> {
+    return latestReadings(req.query);
+  }
+
+  /** How this device shows one of its sensors. Nothing in it removes it. */
+  @Put("/sensor-setting")
+  public async setSensor(
+    @Body() body: Record<string, unknown>,
+  ): Promise<{ device: string; key: string }> {
+    return saveSensorSetting(body);
   }
 
   @Get("/ota/:deviceId/:buildId")

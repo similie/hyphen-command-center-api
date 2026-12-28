@@ -5,11 +5,13 @@ import {
   MoreThanOrEqual,
   QueryAgent,
   DataSourceRegistry,
+  Index,
 } from "@similie/ellipsies";
 import { RedisCache } from "@similie/hyphen-command-server-types";
 import { Device } from "./device";
 
 @Entity("device_streams", { schema: "public" })
+@Index("device_streams_device_time", ["device", "createdAt"])
 export default class DeviceStreams extends EllipsiesBaseModelUUID {
   @Column("varchar", {
     name: "device",

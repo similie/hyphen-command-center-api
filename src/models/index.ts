@@ -11,3 +11,6 @@ export { default as Forwarder } from "./forwarder";
 export { default as ForwarderTemplate } from "./fowardertemplates";
 export { default as SourceRepository } from "./repository";
 export { Sensor, DeviceSensor } from "./sensor";
+export { default as Site } from "./site";
+export { default as Highlight } from "./highlight";
+export { default as DeviceSensorSetting } from "./device-sensor-setting";

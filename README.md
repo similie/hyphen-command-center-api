@@ -147,11 +147,26 @@ API_SERVICE_ROUTES=1612 # 1612 is the service port for this application
 
 ```
 
+## 🗄️ Updating an existing install
+
+The API makes its tables in a new, empty database. It never changes the tables of a database that is in use. When a new version needs that, the API doesn't start and says so.
+
+1. Stop the API and make a backup of its database.
+2. Look at what will happen: `npm run migrate -- --show`
+3. Do it: `npm run migrate`
+4. Start the API.
+
+The update happens as a whole or not at all, and it never removes a table or a column.
+
+**Going back to version 1.2.0 or older:** set `NODE_ENV=production` first. Without it those versions change the tables to fit themselves at every start, which removes the newer columns and what is in them.
+
+**When you change a model,** also add a line to `src/migrations/index.ts`. That list is how an install knows that it needs the update.
+
 ## 🧠 Developer Notes
 
 - Designed to scale with leader election that ensures only one container processes MQTT messages at a time.
 - Docker socket mounting allows isolated firmware build environments.
-- Seeds are executed via as functions in your models.
+- Seeds are executed via as functions in your models. The sensors and highlights a new install starts with are in `src/services/starters.ts`; they are written once and stay deleted when somebody deletes them.
 - Easily manage your fleet security with certificate-based access to your network
 - Requires Hyphen Connect and ESP32-based hardware (some features require HyphenOS).
 

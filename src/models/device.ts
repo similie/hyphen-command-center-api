@@ -11,6 +11,7 @@ import {
   MoreThanOrEqual,
   LessThan,
   DataSourceRegistry,
+  ForeignKey,
 } from "@similie/ellipsies";
 import {
   CertificateManager,
@@ -44,6 +45,7 @@ import {
 } from "./types";
 import { DeviceConfig, Heartbeat } from ".";
 import DeviceStreams from "./devicestream";
+import DeviceSensorSetting from "./device-sensor-setting";
 import unzipper from "unzipper";
 import fs from "fs";
 import os from "os";
@@ -258,6 +260,13 @@ export class Device extends EllipsiesBaseModelUUID {
   })
   public profile?: string;
 
+  @ForeignKey("Site", { onDelete: "SET NULL", name: "device_site" })
+  @Column("uuid", {
+    name: "site",
+    nullable: true,
+  })
+  public site?: string | null;
+
   @Column("timestamp with time zone", {
     name: "last_touched",
     nullable: true,
@@ -330,8 +339,11 @@ export class Device extends EllipsiesBaseModelUUID {
     if (!device) {
       throw new NotAcceptableError("Device not found");
     }
-    const sensors = await DeviceSensor.queryForDevice(device);
-    return { device, sensors };
+    const [sensors, settings] = await Promise.all([
+      DeviceSensor.queryForDevice(device),
+      DeviceSensorSetting.find({ where: { device: device.id } }),
+    ]);
+    return { device, sensors, settings };
   }
 
   public static async generateDeviceOTAConfig(
@@ -636,6 +648,7 @@ export class Device extends EllipsiesBaseModelUUID {
     });
 
     await sensorToRemove.remove();
+    await DeviceSensorSetting.delete({ device: device.id, key: sensorKey });
     const sRules = new SensorTypeRules(sensorRecord.sensorType, device);
     await sRules.sendRemoveToChannel(sensorToRemove.key, device, user);
 
@@ -763,6 +776,13 @@ export class Device extends EllipsiesBaseModelUUID {
 
   public static deviceCacheId(identity: string): string {
     return `device:${identity}`;
+  }
+
+  /** After a change, so that the next message sees the new details. */
+  public static async forget(devices: Pick<Device, "identity">[]) {
+    for (const { identity } of devices) {
+      await RedisCache.del(this.deviceCacheId(identity));
+    }
   }
 
   public static async buildCertificateForDevice(

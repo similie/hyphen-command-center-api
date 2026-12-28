@@ -117,7 +117,7 @@ try {
 
   const files = process.argv.slice(2);
   const list = files.length ? files : globSync("test/*.test.mjs", { cwd: root }).sort();
-  const stack = { api: `http://127.0.0.1:${port}/api/v2/`, control: `http://127.0.0.1:${control}`, redis: `redis://127.0.0.1:${redisPort}/1`, secret, builds };
+  const stack = { api: `http://127.0.0.1:${port}/api/v2/`, control: `http://127.0.0.1:${control}`, redis: `redis://127.0.0.1:${redisPort}/1`, secret, builds, dbPort };
   code = await new Promise((resolve) =>
     spawn(process.execPath, ["--test", "--test-concurrency=1", ...list], {
       cwd: root,

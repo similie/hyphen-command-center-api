@@ -643,6 +643,9 @@ export class DeviceShadowManager {
     },
   ) {
     const forwarder = new ForwarderService();
+    // What is sent on stays as it was before devices had a site.
+    const { site: _site, ...known } = payload.device;
+    payload = { ...payload, device: known as Device };
 
     try {
       await forwarder.processMessageForDevice(
