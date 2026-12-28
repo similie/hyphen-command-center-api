@@ -32,6 +32,10 @@ import { DeviceSensor, Sensor } from "./sensor";
 import { SensorTypeRules } from "src/services/sensor";
 import { signFirmwareKey } from "src/services/firmware-key";
 import {
+  checkDeviceInScript,
+  typedBuildValues,
+} from "src/services/build-values";
+import {
   BuildPayload,
   DeviceConfigActionType,
   DeviceConfigEnum,
@@ -680,14 +684,14 @@ export class Device extends EllipsiesBaseModelUUID {
     return correctedConfig;
   }
 
-  public static async buildSoftwareForDevice(
-    req: ExpressRequest,
-    res: ExpressResponse,
-  ) {
-    const { device: deviceID, config } = req.body as {
-      device: string;
-      config: Record<string, any>;
-    };
+  /** Gathers what a firmware build needs, and refuses what can't be built. */
+  public static async prepareBuild({
+    device: deviceID,
+    config,
+  }: {
+    device: string;
+    config: Record<string, any>;
+  }): Promise<BuildPayload> {
     if (!deviceID) {
       throw new BadRequestError("Missing 'device' in request body");
     }
@@ -724,7 +728,13 @@ export class Device extends EllipsiesBaseModelUUID {
       throw new NotAcceptableError("No source repository found");
     }
 
-    const updatedConfig = this.correctConfigForPIO(config, deviceProfile);
+    const typed = typedBuildValues(
+      config,
+      deviceProfile.defConfigSchema,
+      deviceProfile.configSchema,
+    );
+    checkDeviceInScript(deviceProfile.script || "", device);
+    const updatedConfig = this.correctConfigForPIO(typed, deviceProfile);
     const interpolatedScript = SimilieQuery.interpolate(
       deviceProfile.script || "",
       {
@@ -738,7 +748,7 @@ export class Device extends EllipsiesBaseModelUUID {
       ...deviceProfile,
       script: interpolatedScript as string,
     });
-    const buildPayload: BuildPayload = {
+    return {
       device,
       profile: sendProfile,
       repository: sourceRepo,
@@ -749,8 +759,6 @@ export class Device extends EllipsiesBaseModelUUID {
         "root-ca.pem": ca,
       },
     };
-
-    return await PlatformIOBuilder.runBuildContainer(buildPayload, res);
   }
 
   public static deviceCacheId(identity: string): string {

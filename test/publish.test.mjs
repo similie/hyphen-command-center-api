@@ -56,3 +56,21 @@ test("a function call goes to a device that exists, and nowhere else", async () 
   }
   assert.deepEqual(await published(), []);
 });
+
+test("a device's identity is an id, not a piece of an address", async () => {
+  const device = await createDevice();
+  const add = (identity) => call("POST", "devices", { as: MANAGER, body: { name: "n", identity } });
+  for (const identity of ["Hy", "hy", "Post", "Function", "Config", "a/b", "../x", "a b", "a\nb", "+", "#", "$aws", "", "a`id`", '"', 5, ["Hy"], { a: 1 }]) {
+    for (const [method, path, body] of [
+      ["POST", "devices", { name: "n", identity }],
+      ["POST", "devices/seek", { criteria: { identity: randomUUID() }, initialValues: { name: "n", identity } }],
+      ["PUT", `devices/${device.id}`, { identity }],
+      ["PUT", "devices", { query: { id: device.id }, update: { identity } }],
+    ])
+      assert.equal((await call(method, path, { as: MANAGER, body })).status, 400, `${method} ${path} ${JSON.stringify(identity)}`);
+  }
+  for (const identity of [randomUUID(), "A4:CF:12:0B:3D:9E", randomUUID().replaceAll("-", ""), `river-station_${Date.now()}`]) assert.equal((await add(identity)).json?.identity, identity);
+  assert.ok((await call("POST", "devices", { as: MANAGER, body: { name: "n" } })).json.identity, "one is made up when it is left out");
+  const saved = await call("PUT", `devices/${device.id}`, { as: MANAGER, body: { ...device, name: "renamed" } });
+  assert.equal(saved.json.name, "renamed", "the form sends the identity back");
+});

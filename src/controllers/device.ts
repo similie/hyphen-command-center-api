@@ -1,5 +1,8 @@
 import {
+  BadRequestError,
   EllipsiesController,
+  IModelSeekValues,
+  IModelUpdateValues,
   EllipsiesExtends,
   Post,
   Body,
@@ -19,7 +22,31 @@ import { Device, DeviceProfile } from "../models/device";
 import { UUID } from "@similie/hyphen-command-server-types";
 import { DeviceConfig, SourceRepository } from "src/models";
 import { DeviceSensor, Sensor } from "src/models/sensor";
+import { PlatformIOBuilder } from "src/services";
 import { DeviceContentItems } from "../models/types";
+
+/** The fixed words in the addresses that devices and this service use. */
+const ADDRESS_WORDS =
+  /^(hy|config|post|get|function|variable|result|register|maintain|ota|ack|time|devices|all)$/i;
+
+/**
+ * An identity ends up in message addresses, file names and firmware, so it
+ * can't be a word or a sign that means something there.
+ */
+const checkIdentity = (values?: object) => {
+  for (const device of [values ?? {}].flat()) {
+    const { identity } = device as { identity?: unknown };
+    if (identity === undefined) continue;
+    if (
+      typeof identity !== "string" ||
+      !/^[\w][\w.:-]*$/.test(identity) ||
+      ADDRESS_WORDS.test(identity)
+    ) {
+      throw new BadRequestError("This can't be the identity of a device");
+    }
+  }
+};
+
 @EllipsiesExtends("repositories")
 export class RepositoryController extends EllipsiesController<SourceRepository> {
   public constructor() {
@@ -56,8 +83,28 @@ export class DeviceController extends EllipsiesController<Device> {
     next();
   })
   public override async create(@Body() body: Partial<Device>): Promise<Device> {
+    checkIdentity(body);
     const device = await Device.createDevice(body);
     return device;
+  }
+
+  public override async seek(body: IModelSeekValues<Device>) {
+    checkIdentity(body?.initialValues);
+    return super.seek(body);
+  }
+
+  public override async update(body: IModelUpdateValues<Device>) {
+    checkIdentity(body?.update);
+    return super.update(body);
+  }
+
+  public override async updateOne(id: number, body: Partial<Device>) {
+    if (body?.identity !== undefined) {
+      const where = { id: id as unknown as UUID };
+      const current = await Device.findOne({ where });
+      if (body.identity !== current?.identity) checkIdentity(body);
+    }
+    return super.updateOne(id, body);
   }
 
   public override async destroyOne(
@@ -179,13 +226,15 @@ export class DeviceController extends EllipsiesController<Device> {
     @Req() req: ExpressRequest,
     @Res() res: ExpressResponse,
   ): Promise<ExpressResponse> {
+    // Before the answer starts, so that a refusal can still say why.
+    const payload = await Device.prepareBuild(req.body);
     res.writeHead(200, {
       "Content-Type": "text/event-stream", // or other appropriate
       "Cache-Control": "no-cache",
       Connection: "keep-alive",
     });
     try {
-      await Device.buildSoftwareForDevice(req, res);
+      await PlatformIOBuilder.runBuildContainer(payload, res);
     } catch (err) {
       console.error("Error in localFlash:", err);
       if (!res.headersSent) {

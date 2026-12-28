@@ -33,16 +33,7 @@ import {
 } from "../models";
 import { ParameterValueOwnerBy } from "../models/types";
 import { withoutFirmwareKey, type FirmwareKey } from "../services/firmware-key";
-
-/** The same numbers as UserRoles in Command Center. */
-export enum Role {
-  BLOCKED = 0,
-  GUEST = 1,
-  VISITOR = 2,
-  MANAGER = 3,
-  USER_MANAGER = 4,
-  ADMIN = 5,
-}
+import { Role } from "./role";
 
 /**
  * The lowest role that may use a route. `or` lets a lower role in when the

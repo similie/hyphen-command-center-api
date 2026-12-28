@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { ROLE, call, createDevice, sql } from "./support/api.mjs";
+import { ROLE, call, createDevice, deviceMessage, sql } from "./support/api.mjs";
 
 const { VISITOR, MANAGER, USER_MANAGER, ADMIN } = ROLE;
 const SSH = "secret-ssh-key-value";
@@ -108,5 +108,46 @@ test("the sort field of a raw stream isn't open to a database command", async ()
     const { status } = await call("GET", "deviceprofiles/stream", { as, query });
     assert.ok(Date.now() - start < 900, "the command ran");
     assert.equal(status, 403);
+  }
+});
+
+test("a visitor's message history leaves out the commands that managers sent", async () => {
+  const { identity } = await createDevice();
+  const pin = "sim-secret-4321";
+  const reading = `Hy/Post/Reading/${identity}`;
+  const commands = [`Hy/Post/Function/${identity}/setApn/1`, `Hy/Post/Function/Result/${identity}`, `Hy/Post/Variable/${identity}/pin/2`];
+  for (const topic of [reading, ...commands]) await deviceMessage(topic, JSON.stringify({ device: identity, payload: { pin } }));
+  const list = async (as, where) => {
+    const query = { where, sort: { createdAt: "DESC" }, limit: "50" };
+    const [found, count] = [await call("GET", "streams", { as, query }), await call("GET", "streams/count", { as, query: { where } })];
+    assert.deepEqual([found.status, count.status], [200, 200], found.text + count.text);
+    return { topics: found.json.map((r) => r.topic).sort(), count: Number(count.text) };
+  };
+  assert.deepEqual(await list(MANAGER, { device: identity }), { topics: [...commands, reading].sort(), count: 4 });
+  assert.deepEqual(await list(VISITOR, { device: identity }), { topics: [reading], count: 1 }, "the count matches, so paging works");
+  for (const where of [
+    { device: identity, topic: { contains: "Function" } },
+    { topic: commands[0] },
+    { or: [{ topic: commands[0] }, { topic: { contains: `Variable/${identity}` } }] },
+    { device: identity, topic: { or: [{ contains: "Function" }, { contains: "Variable" }] } },
+  ]) {
+    assert.deepEqual(await list(VISITOR, where), { topics: [], count: 0 }, JSON.stringify(where));
+    assert.ok((await list(MANAGER, where)).count, JSON.stringify(where));
+  }
+  assert.ok((await list(VISITOR, {})).topics.every((t) => !/Post\/(Function|Variable)/.test(t)));
+});
+
+test("a failed save doesn't send the record back", async () => {
+  const made = await repository();
+  for (const [method, path, body] of [
+    ["PUT", `repositories/${made.id}`, { name: null }],
+    ["PUT", "repositories", { query: { id: made.id }, update: { name: null } }],
+    ["POST", "repositories", { name: null, sshKey: SSH }],
+    ["PUT", `repositories/${made.id}`, { sshKey: SSH, name: null }],
+  ]) {
+    const res = await call(method, path, { as: ADMIN, body });
+    assert.equal(res.status, 500, `${method} ${path}`);
+    assert.ok(!res.text.includes(SSH), `${method} ${path}`);
+    assert.ok(!/select|insert|update|at .*\.[jt]s/i.test(res.text), res.text.slice(0, 200));
   }
 });

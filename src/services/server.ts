@@ -9,10 +9,12 @@ import * as controllers from "../controllers";
 import { AuthMiddleware } from "../middleware";
 import { applyAccessRules } from "../middleware/access";
 import { allowOrigins } from "../middleware/origins";
+import { hideDatabaseDetails } from "./errors";
 import { checkSettings } from "./settings";
 
 export const startServer = async () => {
   checkSettings();
+  hideDatabaseDetails();
   const routePrefix =
     process.env.API_SERVICE_ROUTES || COMMON_API_SERVICE_ROUTES;
   const servicePort = process.env.SERVICE_PORT
