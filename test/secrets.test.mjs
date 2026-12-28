@@ -117,6 +117,11 @@ test("a visitor's message history leaves out the commands that managers sent", a
   const reading = `Hy/Post/Reading/${identity}`;
   const commands = [`Hy/Post/Function/${identity}/setApn/1`, `Hy/Post/Function/Result/${identity}`, `Hy/Post/Variable/${identity}/pin/2`];
   for (const topic of [reading, ...commands]) await deviceMessage(topic, JSON.stringify({ device: identity, payload: { pin } }));
+  // They are stored a moment after they arrive.
+  for (let i = 0; i < 100; i++) {
+    if ((await sql("select count(*)::int as n from device_streams where device = $1", [identity]))[0].n === 4) break;
+    await new Promise((r) => setTimeout(r, 20));
+  }
   const list = async (as, where) => {
     const query = { where, sort: { createdAt: "DESC" }, limit: "50" };
     const [found, count] = [await call("GET", "streams", { as, query }), await call("GET", "streams/count", { as, query: { where } })];
