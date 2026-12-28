@@ -140,6 +140,7 @@ MQTT_SUBSCRIPTIONS="Hy/#" # this is the base MQTT topic for listing to payloads.
 JWT_CLIENT_SECRET= # openssl rand -hex 32. The API does not start without it. This MUST match the UI frontend secret key. The JWT coming from your UI must be decoded by the API
 ENV_SECRET_KEY= # openssl rand -hex 16, exactly 32 characters. We encrypt values in the database. This is a secret key for that encryption
 REDIS_CONFIG_URL=redis://localhost:6379/1 # this needs to be the same redis URL and DB as the UI.
+ALLOWED_ORIGINS= # optional. Other web addresses that may use this API, separated by commas. The Application URL in the Command Center settings and the phone apps are always allowed
 HOST_BUILDS_PATH= # this defaults to os.tmpDir but for our docker containers, we need to specify
 API_SERVICE_ROUTES=/api/v2/ # Similie microservices are on version 2
 API_SERVICE_ROUTES=1612 # 1612 is the service port for this application

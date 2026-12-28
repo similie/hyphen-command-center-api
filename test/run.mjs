@@ -96,6 +96,7 @@ try {
       HOST_BUILDS_PATH: builds,
       JWT_CLIENT_SECRET: secret,
       ENV_SECRET_KEY: secret.slice(0, 32),
+      ALLOWED_ORIGINS: "https://extra.example.test, https://other.example.test/",
       AWS_EC2_METADATA_DISABLED: "true",
       AWS_CONFIG_FILE: "/dev/null",
       AWS_SHARED_CREDENTIALS_FILE: "/dev/null",

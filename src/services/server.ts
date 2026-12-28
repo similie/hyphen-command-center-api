@@ -8,6 +8,7 @@ import * as models from "../models";
 import * as controllers from "../controllers";
 import { AuthMiddleware } from "../middleware";
 import { applyAccessRules } from "../middleware/access";
+import { allowOrigins } from "../middleware/origins";
 import { checkSettings } from "./settings";
 
 export const startServer = async () => {
@@ -24,8 +25,7 @@ export const startServer = async () => {
     models,
     port: servicePort,
     prefix: routePrefix,
-    middleware: [AuthMiddleware],
-    cors: true,
+    middleware: [allowOrigins, AuthMiddleware],
   });
 
   await ellipsies.setDataSource(
