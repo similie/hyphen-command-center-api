@@ -98,3 +98,8 @@ test("a site or a sensor stays while a forwarder needs it", async () => {
   for (const { id } of rows) await call("DELETE", `forwarders/${id}`, { as: USER_MANAGER });
   for (const path of [`sites/${site.id}`, `sensors/${level.id}`]) assert.equal((await call("DELETE", path, { as: ADMIN })).status, 200);
 });
+
+test("the starting template can deliver", async () => {
+  const [found] = (await call("GET", "forwardtemplates?name=Parabl%20Forwarder", { as: MANAGER })).json;
+  assert.deepEqual(found.targets.map(({ kind }) => kind), ["http"]);
+});

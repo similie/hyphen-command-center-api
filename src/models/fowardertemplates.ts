@@ -58,7 +58,7 @@ export default class ForwarderTemplate extends EllipsiesBaseModelUUID {
         transformerIds: null,
         targets: [
           {
-            type: ForwarderTargetKind.HTTP,
+            kind: ForwarderTargetKind.HTTP,
             name: "Parabl Ingest Endpoint",
             method: "POST",
             urlTemplate: "https://my.parabl.io/api/v1/delivery",
