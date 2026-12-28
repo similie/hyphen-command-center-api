@@ -8,8 +8,10 @@ import * as models from "../models";
 import * as controllers from "../controllers";
 import { AuthMiddleware } from "../middleware";
 import { applyAccessRules } from "../middleware/access";
+import { checkSettings } from "./settings";
 
 export const startServer = async () => {
+  checkSettings();
   const routePrefix =
     process.env.API_SERVICE_ROUTES || COMMON_API_SERVICE_ROUTES;
   const servicePort = process.env.SERVICE_PORT
