@@ -103,3 +103,23 @@ test("the starting template can deliver", async () => {
   const [found] = (await call("GET", "forwardtemplates?name=Parabl%20Forwarder", { as: MANAGER })).json;
   assert.deepEqual(found.targets.map(({ kind }) => kind), ["http"]);
 });
+
+test("the steps of a template run in the order they were saved", async () => {
+  const device = await createDevice();
+  const letter = (l) => make("decoders", { name: `${l} ${randomUUID()}`, codec: `const p = typeof payload === "object" && payload.way ? payload : { way: "" }; return { ...p, way: p.way + "${l}" };` });
+  const renames = (to) => make("forwardmaps", { name: `${to} ${randomUUID()}`, values: { way: to } });
+  const [a, b, c] = [await letter("a"), await letter("b"), await letter("c")];
+  const [one, two] = [await renames("one"), await renames("two")];
+  const template = async (values) => (await make("forwardtemplates", { name: `t ${randomUUID()}`, enabled: true, targets: [], ...values })).id;
+  const ids = (list) => list.map(({ id }) => id);
+  await add("cab", "device", device.id, { template: await template({ decoderIds: ids([c, a, b]) }) });
+  await add("bca", "device", device.id, { template: await template({ decoderIds: ids([b]), transformerIds: ids([c, a]) }) });
+  await add("acb", "device", device.id, { template: await template({ decoderIds: ids([a]), transformerIds: ids([c, b]) }) });
+  await add("map12", "device", device.id, { template: await template({ decoderIds: ids([a]), mapIds: ids([one, two]) }) });
+  await add("map21", "device", device.id, { template: await template({ decoderIds: ids([a]), mapIds: ids([two, one]) }) });
+  // One that was deleted since is skipped.
+  await add("gone", "device", device.id, { template: await template({ decoderIds: [b.id, randomUUID(), a.id] }) });
+  const found = Object.fromEntries((await sends(device)).map((f) => [f.by, f.message]));
+  assert.deepEqual([found.cab.way, found.bca.way, found.acb.way, found.gone.way], ["cab", "bca", "acb", "ba"]);
+  assert.notDeepEqual(Object.keys(found.map12), Object.keys(found.map21), "the order of maps counts too");
+});

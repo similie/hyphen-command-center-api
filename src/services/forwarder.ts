@@ -34,6 +34,10 @@ export function mqttTopicMatch(topic: string, pattern: string) {
   return new RegExp(re).test(topic);
 }
 
+/** The database gives them in any order. A template says which comes first. */
+const inOrder = <T extends { id?: unknown }>(found: T[], ids: string[]) =>
+  ids.flatMap((id) => found.find((one) => one.id === id) ?? []);
+
 export class ForwarderService {
   constructor() {}
   async processMessageForDevice(
@@ -247,9 +251,10 @@ export class ForwarderService {
     }
     ctx.template = template;
     if (template.decoderIds?.length) {
-      const decoders = await Decoder.find({
-        where: { id: In(template.decoderIds) },
-      });
+      const decoders = inOrder(
+        await Decoder.findBy({ id: In(template.decoderIds) }),
+        template.decoderIds,
+      );
       for (const dec of decoders) {
         if (!dec) continue;
         // each decoder takes the output of the previous as input
@@ -267,9 +272,10 @@ export class ForwarderService {
 
     // 2) Map transforms
     if (template.mapIds?.length) {
-      const maps = await ForwardMap.find({
-        where: { id: In(template.mapIds) },
-      });
+      const maps = inOrder(
+        await ForwardMap.findBy({ id: In(template.mapIds) }),
+        template.mapIds,
+      );
       //   console.log("GOT THESE MAPS", ctx.payload, fwd.mapIds, maps);
       if (
         typeof ctx.payload === "object" &&
@@ -282,9 +288,10 @@ export class ForwarderService {
     }
 
     if (template.transformerIds?.length) {
-      const decoders = await Decoder.find({
-        where: { id: In(template.transformerIds) },
-      });
+      const decoders = inOrder(
+        await Decoder.findBy({ id: In(template.transformerIds) }),
+        template.transformerIds,
+      );
       for (const dec of decoders) {
         if (!dec) continue;
         // each decoder takes the output of the previous as input
