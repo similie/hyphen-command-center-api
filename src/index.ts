@@ -14,6 +14,7 @@ import {
   LeaderElector,
   type ModuleContext,
 } from "@similie/hyphen-command-server-types";
+import { startProblemCheck } from "./services/problem-check";
 dotenv.config();
 
 (async () => {
@@ -39,6 +40,7 @@ dotenv.config();
 
   const loaded = await loadModulesFromEnv(ctx);
   await ellipsies.start();
+  await startProblemCheck();
   process.on("SIGTERM", async () => {
     try {
       await shutdownModules(ctx, loaded);

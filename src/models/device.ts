@@ -8,8 +8,6 @@ import {
   ExpressResponse,
   BadRequestError,
   NotAcceptableError,
-  MoreThanOrEqual,
-  LessThan,
   DataSourceRegistry,
   ForeignKey,
 } from "@similie/ellipsies";
@@ -43,6 +41,7 @@ import {
   BuildPayload,
   DeviceConfigActionType,
   DeviceContentItems,
+  type ProblemLimits,
   SensorType,
 } from "./types";
 import { DeviceConfig, Heartbeat } from ".";
@@ -54,6 +53,9 @@ import os from "os";
 import path from "path";
 
 import { Writable } from "stream";
+/** How long a device "d" with the profile "p" may be silent, for a query. */
+export const SILENT_FOR = `make_interval(mins => COALESCE(NULLIF("p"."offline", 0), 15))`;
+
 @Entity("device_profile", { schema: "public" })
 export class DeviceProfile extends EllipsiesBaseModelUUID {
   @Column("varchar", {
@@ -110,6 +112,13 @@ export class DeviceProfile extends EllipsiesBaseModelUUID {
     nullable: true,
   })
   public sensorLimit?: number | null;
+
+  /** What counts as a problem, where it differs from the normal limits. */
+  @Column("jsonb", {
+    name: "problems",
+    default: () => "'{}'",
+  })
+  public problems: ProblemLimits;
 
   public seeds() {
     return [
@@ -296,14 +305,15 @@ export class Device extends EllipsiesBaseModelUUID {
   }
 
   public static async deviceStatistics() {
-    const totalDevices = await this.count();
-    const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
-    const onlineDevices = await this.count({
-      where: { lastTouched: MoreThanOrEqual(fifteenMinutesAgo) },
-    });
-    const offlineDevices = await this.count({
-      where: { lastTouched: LessThan(fifteenMinutesAgo) },
-    });
+    // Each profile says how long its devices may be silent.
+    const [{ totalDevices, onlineDevices, offlineDevices }]: Record<string, number>[] =
+      await DataSourceRegistry.getInstance().dataSource.query(
+        `SELECT COUNT(*)::int AS "totalDevices",
+                (COUNT(*) FILTER (WHERE "online"))::int AS "onlineDevices",
+                (COUNT(*) FILTER (WHERE NOT "online"))::int AS "offlineDevices"
+           FROM (SELECT "d"."last_touched" > now() - ${SILENT_FOR} AS "online"
+                   FROM "device" "d" LEFT JOIN "device_profile" "p" ON "p"."id" = "d"."profile") AS "all"`,
+      );
 
     const deviceTypeCount = await DeviceProfile.getProfileCount();
     const deviceWeeklyCounts = await DeviceStreams.getWeeklyStreamCount();

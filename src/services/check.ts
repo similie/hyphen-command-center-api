@@ -17,6 +17,8 @@ import {
   ParameterValueOwnerBy,
   type CommandInput,
   type HighlightSource,
+  type ProblemKind,
+  type ProblemLimits,
   type SettingOverrides,
 } from "../models/types";
 import { CertificateManager } from "./certificate-manager";
@@ -102,7 +104,47 @@ export const checkProfile = (values: Partial<DeviceProfile>) => {
   if (values.sensorLimit !== undefined && values.sensorLimit !== null) {
     count(values.sensorLimit, "The most sensors on a device");
   }
+  if (values.problems !== undefined) return { ...values, problems: checkLimits(values.problems) };
   return values;
+};
+
+const LIMITS: Record<ProblemKind, string[]> = {
+  offline: ["on"],
+  battery: ["on", "below", "until", "key", "unit"],
+  no_reading: ["on", "times"],
+  signal: ["on", "below", "minutes", "key", "unit"],
+  rolled_back: ["on"],
+};
+const between = (value: unknown, most: number, what: string) => {
+  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > most) {
+    refuse(`${what} must be from 1 to ${most}`);
+  }
+};
+/** What a profile calls a problem. */
+const checkLimits = (value: unknown): ProblemLimits => {
+  if (!isObject(value)) return refuse("The problems must say what differs from the normal limits");
+  onlyKnown(value, Object.keys(LIMITS), "The list of problems");
+  const tidy = Object.entries(value).map(([kind, limits]) => {
+    if (!isObject(limits)) return refuse("The limits of a problem are missing");
+    onlyKnown(limits, LIMITS[kind as ProblemKind], "This problem");
+    const { on, below, until, times, minutes, key, unit } = limits;
+    if (on !== undefined && typeof on !== "boolean") refuse("A problem is on or off");
+    if (below !== undefined) number(below, "The limit");
+    if (until !== undefined && number(until, "The end") < ((below as number) ?? 30)) {
+      refuse("A battery that recovers is above the limit");
+    }
+    if (times !== undefined) between(times, 100, "The number of empty readings");
+    if (minutes !== undefined) between(minutes, 7 * 24 * 60, "The minutes of weak signal");
+    return [
+      kind,
+      filled({
+        ...limits,
+        ...(key !== undefined && { key: text(key, "The parameter", 200) }),
+        ...(unit !== undefined && { unit: optionalText(unit, "The unit", 10) }),
+      }),
+    ];
+  });
+  return Object.fromEntries(tidy);
 };
 
 // ---------- highlights

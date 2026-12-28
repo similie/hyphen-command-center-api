@@ -5,6 +5,8 @@ import {
   addStartingLayers,
 } from "../services/starters";
 
+export const PROBLEMS_SINCE = "2026-12 device problems";
+
 /**
  * Every change to the tables needs a line here, even when it has nothing to
  * do, because this list is how an install knows that it needs the update.
@@ -27,4 +29,6 @@ export const migrations: {
     },
   },
   { name: "2026-12 map layers", run: addStartingLayers },
+  // The day that this is done also decides which problems are news.
+  { name: PROBLEMS_SINCE },
 ];

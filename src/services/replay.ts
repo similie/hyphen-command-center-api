@@ -95,7 +95,7 @@ const flatten = (value: Record<string, unknown>, path = ""): [string, unknown][]
   Object.entries(value).flatMap(([key, item]): [string, unknown][] =>
     isObject(item) ? flatten(item, `${path}${key}.`) : [[path + key, item]],
   );
-const valuesIn = (content: Record<string, unknown>) => {
+export const valuesIn = (content: Record<string, unknown>) => {
   const groups = Object.entries(content).filter(
     ([key, value]) =>
       /^payload(-\d+)?$/.test(key) && isObject(value) && !Array.isArray(value),

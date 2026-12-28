@@ -14,6 +14,7 @@ import {
   PlatformIOBuilder,
   startServer,
 } from "src/services";
+import { checkProblems, startProblemCheck } from "src/services/problem-check";
 
 const calls: { what: string; detail: unknown }[] = [];
 const note = (what: string, detail: unknown) => calls.push({ what, detail });
@@ -99,6 +100,8 @@ createServer(async (req, res) => {
       const { topic, message } = JSON.parse(body);
       return answer(await DeviceShadowManager.get.processEvents(topic, message) /* text, as the queue delivers it */);
     }
+    if (url.pathname === "/check-problems") return answer(await checkProblems());
+    if (url.pathname === "/start-problem-check") return answer(await startProblemCheck());
     res.writeHead(404).end();
   } catch (e: any) {
     res.writeHead(500).end(e.message);

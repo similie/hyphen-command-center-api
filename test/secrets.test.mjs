@@ -74,7 +74,8 @@ test("a visitor sees a profile without its WiFi password, SIM PIN and build scri
   const device = await createDevice({ profile: made.id });
   for (const path of ["deviceprofiles", `deviceprofiles/${made.id}`, `devices/details/${device.identity}`, "deviceprofiles/stream", "deviceprofiles/stream-batch/5"]) {
     const { text } = await call("GET", path, { as: VISITOR });
-    assert.ok(!text.includes(WIFI) && !text.includes("4321"), path);
+    // The quotes matter: a random id can hold these four digits too.
+    assert.ok(!text.includes(WIFI) && !text.includes('"4321"'), path);
   }
   const { json } = await call("GET", `devices/details/${device.identity}`, { as: VISITOR });
   assert.equal(json.device.id, device.id);

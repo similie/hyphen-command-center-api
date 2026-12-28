@@ -36,6 +36,7 @@ import {
   takeAnswer,
   withoutSecretValue,
 } from "./commands";
+import { deviceSaid } from "./problems";
 import { sensorAnswered, takeOverSensors } from "./sensor";
 export class DeviceShadowManager {
   private static _instance: DeviceShadowManager | undefined;
@@ -384,6 +385,12 @@ export class DeviceShadowManager {
 
     if (isFromUs(topic)) {
       return;
+    }
+    // First, because others read what comes next, such as an answer to an update.
+    try {
+      await deviceSaid(device, topic, message.toString());
+    } catch (error) {
+      console.error("Could not look for problems:", (error as Error).message);
     }
     await DeviceShadowManager.get.processActions(topic, message, device);
     await deviceSpoke(device.identity);

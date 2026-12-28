@@ -12,6 +12,7 @@ import {
   DecoderController,
   DeviceConfigController,
   DeviceController,
+  DeviceProblemController,
   DeviceProfileController,
   DeviceRegistrationController,
   DeviceStreamController,
@@ -178,6 +179,10 @@ const buildRules = () => {
   allow(CommandDescriptionController, { ...reads(MANAGER), ...changesWhole(USER_MANAGER) });
   allow(HighlightController, { ...reads(VISITOR), ...changesWhole(USER_MANAGER) });
   allow(SiteController, { ...reads(VISITOR), ...changesWhole(MANAGER) });
+  allow(DeviceProblemController, {
+    recent: VISITOR,
+    ...give(MANAGER, "take", "release", "close"),
+  });
   allow(DeviceProfileController, { ...reads(VISITOR), ...changes(USER_MANAGER) });
   allow(ForwarderController, {
     ...reads(MANAGER),
