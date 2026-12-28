@@ -7,6 +7,7 @@ import {
 import * as models from "../models";
 import * as controllers from "../controllers";
 import { AuthMiddleware } from "../middleware";
+import { applyAccessRules } from "../middleware/access";
 
 export const startServer = async () => {
   const routePrefix =
@@ -15,6 +16,7 @@ export const startServer = async () => {
     ? parseInt(process.env.SERVICE_PORT, 10)
     : DEFAULT_SERVICE_PORT;
 
+  applyAccessRules();
   const ellipsies = new Ellipsies({
     controllers,
     models,

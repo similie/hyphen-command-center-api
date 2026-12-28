@@ -8,10 +8,21 @@ import {
   Post,
   InternalServerError,
   IModelUpdateValues,
+  In,
 } from "@similie/ellipsies";
-import { DeviceConfig } from "src/models";
+import { Device, DeviceConfig } from "src/models";
 import { DeviceShadowManager } from "src/services";
-import { DeviceConfigEnum } from "../models/types";
+import { DeviceConfigActionType, DeviceConfigEnum } from "../models/types";
+
+const isTopicPart = (value: unknown): value is string =>
+  typeof value === "string" && /^[^/+#$\0]+$/.test(value);
+
+/** Messages go to a device we know, never to a wildcard or a broker topic. */
+const isDeviceTopic = async (topic: unknown) => {
+  if (typeof topic !== "string" || /^\$|[+#\0]/.test(topic)) return false;
+  const parts = topic.split("/").filter(Boolean);
+  return Device.exists({ where: { identity: In(parts) } });
+};
 
 @EllipsiesExtends("devicesconfig")
 export default class DeviceConfigController extends EllipsiesController<DeviceConfig> {
@@ -33,6 +44,20 @@ export default class DeviceConfigController extends EllipsiesController<DeviceCo
   public override async create(
     @Body() config: Partial<DeviceConfig>,
   ): Promise<DeviceConfig | DeviceConfig[]> {
+    const { identity, actionName, actionType } = config;
+    if (
+      !isTopicPart(identity) ||
+      !isTopicPart(actionName) ||
+      !(await Device.exists({ where: { identity } }))
+    ) {
+      throw new BadRequestError("A known device and an action name are required");
+    }
+    if (
+      actionType &&
+      !Object.values(DeviceConfigActionType).includes(actionType as DeviceConfigActionType)
+    ) {
+      throw new BadRequestError("Unknown action type");
+    }
     return DeviceConfig.createConfig(config);
   }
 
@@ -54,6 +79,9 @@ export default class DeviceConfigController extends EllipsiesController<DeviceCo
   ): Promise<{ ok: boolean }> {
     if (!body.topic) {
       throw new BadRequestError("Message and topic are required");
+    }
+    if (!(await isDeviceTopic(body.topic))) {
+      throw new BadRequestError("The topic must name one of your devices");
     }
 
     try {

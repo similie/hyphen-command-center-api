@@ -23,7 +23,6 @@ import {
   RedisCache,
   generateUniqueId,
   UUID,
-  signToken,
   SimilieQuery,
 } from "@similie/hyphen-command-server-types";
 
@@ -31,6 +30,7 @@ import IdentityCertificates from "./certificate";
 import SourceRepository from "./repository";
 import { DeviceSensor, Sensor } from "./sensor";
 import { SensorTypeRules } from "src/services/sensor";
+import { signFirmwareKey } from "src/services/firmware-key";
 import {
   BuildPayload,
   DeviceConfigActionType,
@@ -340,7 +340,7 @@ export class Device extends EllipsiesBaseModelUUID {
       port: +url.port || 443,
       host: url.hostname,
       url: url.pathname + `devices/ota/${body.deviceId}/${body.buildId}`,
-      token: signToken({ uid: user.uid, name: user.name }, "15m"),
+      token: signFirmwareKey(body.deviceId, body.buildId),
       build: body.buildId,
       device: body.deviceId,
       nonce,

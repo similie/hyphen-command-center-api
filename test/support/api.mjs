@@ -1,0 +1,57 @@
+import { randomUUID } from "node:crypto";
+import jwt from "jsonwebtoken";
+
+if (!process.env.HYPHEN_TEST_STACK) throw new Error("Run these with: node test/run.mjs");
+export const stack = JSON.parse(process.env.HYPHEN_TEST_STACK);
+
+export const ROLE = { BLOCKED: 0, GUEST: 1, VISITOR: 2, MANAGER: 3, USER_MANAGER: 4, ADMIN: 5 };
+
+export const sign = (payload, expiresIn = "1h") => jwt.sign(payload, stack.secret, { expiresIn });
+
+const people = {};
+/** The same session Command Center gives a signed-in person. */
+export const session = (role) =>
+  (people[role] ??= (() => {
+    const uid = randomUUID();
+    return sign({ uid, user: { uid, name: `Role ${role}`, role } });
+  })());
+
+/** `as` is a role or a token; leave it out to call without signing in. */
+export const call = async (method, path, { as, body, query } = {}) => {
+  const search = query
+    ? "?" + new URLSearchParams(Object.entries(query).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]))
+    : "";
+  const res = await fetch(stack.api + path + search, {
+    method,
+    signal: AbortSignal.timeout(5000),
+    headers: {
+      ...(as !== undefined && { authentication: `Bearer ${typeof as === "number" ? session(as) : as}` }),
+      ...(body !== undefined && { "content-type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const buffer = Buffer.from(await res.arrayBuffer());
+  const text = buffer.toString();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {}
+  return { status: res.status, text, json, buffer };
+};
+
+const control = async (path, body) => {
+  const res = await fetch(stack.control + path, body && { method: "POST", body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+};
+export const routes = () => control("/routes");
+export const sql = (text, values = []) => control("/sql", { text, values });
+export const deviceMessage = (topic, message) => control("/device-message", { topic, message });
+/** What the stand-ins were asked to do since the last call. */
+export const takeCalls = async () => (await fetch(`${stack.control}/calls`, { method: "DELETE" })).json();
+
+export const createDevice = async (values = {}) => {
+  const res = await call("POST", "devices", { as: ROLE.ADMIN, body: { name: "Test device", ...values } });
+  if (!res.json?.id) throw new Error(`No device: ${res.status} ${res.text}`);
+  return res.json;
+};

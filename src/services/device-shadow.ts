@@ -31,6 +31,7 @@ import fetch, { RequestInit } from "node-fetch";
 import { ForwarderService } from "./forwarder";
 import { CertificateManager } from "./certificate-manager";
 import { ServiceRunner } from "./runner";
+import { withoutFirmwareKey } from "./firmware-key";
 export class DeviceShadowManager {
   private static _instance: DeviceShadowManager | undefined;
   private readonly QUEUE_CONNECTION_MESSAGE = "process-device-stream";
@@ -205,7 +206,7 @@ export class DeviceShadowManager {
 
   private applyStream(
     topic: string,
-    message: Buffer<ArrayBufferLike>,
+    message: Buffer<ArrayBufferLike> | string,
     device?: Device | null,
   ) {
     if (!device) {
@@ -256,7 +257,10 @@ export class DeviceShadowManager {
       setTimeout(async () => {
         // wait 2 seconds before adding to config queue
         // we found that the command center UI may not be ready to accept new config immediately
-        await this._configQueue.add(this.QUEUE_CONFIG_PROCESS, config);
+        await this._configQueue.add(this.QUEUE_CONFIG_PROCESS, {
+          ...config,
+          data: config.data && withoutFirmwareKey(config.data),
+        });
       }, 2000);
     } catch (e) {
       console.error("Error processing config request response:", e);
@@ -633,7 +637,7 @@ export class DeviceShadowManager {
     device: Device,
     payload: {
       topic: string;
-      message: Buffer<ArrayBufferLike>;
+      message: Buffer<ArrayBufferLike> | string;
       _uid: UUID;
       device: Device;
     },
@@ -663,8 +667,15 @@ export class DeviceShadowManager {
     }
   }
 
-  public async processEvents(topic: string, message: Buffer<ArrayBufferLike>) {
+  public async processEvents(
+    topic: string,
+    message: Buffer<ArrayBufferLike> | string,
+  ) {
     const messageStr = message.toString();
+    if (topic.includes("/otaUpdate/")) {
+      // Our own order to a device, heard back. Its key is for the device only.
+      message = withoutFirmwareKey(messageStr);
+    }
     const device = await this.pullDevice(messageStr, topic);
     await this.applyStream(topic, message, device);
     const send = {

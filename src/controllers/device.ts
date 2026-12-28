@@ -25,6 +25,15 @@ export class RepositoryController extends EllipsiesController<SourceRepository> 
   public constructor() {
     super(SourceRepository);
   }
+
+  /** The saved key is never sent out, so an empty box means "keep it". */
+  public override async updateOne(
+    id: number,
+    body: Partial<SourceRepository>,
+  ): Promise<SourceRepository | null> {
+    const { sshKey, ...rest } = body;
+    return super.updateOne(id, sshKey ? body : rest);
+  }
 }
 
 @EllipsiesExtends("deviceprofiles")
