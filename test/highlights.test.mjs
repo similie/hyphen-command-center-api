@@ -119,7 +119,7 @@ test("the latest reading of each device, with what is needed to understand it", 
   await reading(device.identity, { payload: { t: 1 } });
   await reading(device.identity, { payload: { t: -9999 } });
   // None of these are readings, and a command can hold a password.
-  for (const topic of ["Function", "Variable", "Register", "Heartbeat", "Maintain"])
+  for (const topic of ["Function", "Variable", "Register", "Heartbeat"])
     await reading(device.identity, { payload: { secret: "hidden" } }, `Hy/Post/${topic}/${device.identity}`);
   await reading(device.identity, { payload: {} }, `Hy/Get/Devices/${device.identity}`);
   await call("POST", "devices/sensor", { as: MANAGER, body: { deviceId: device.id, identity: mine.identity } });
@@ -160,11 +160,6 @@ test("a device's settings survive the list of sensors it reports", async () => {
   const save = (body, as = MANAGER) => call("PUT", "devices/sensor-setting", { as, body: { deviceId: device.id, ...body } });
   const saved = await save(setting);
   assert.equal(saved.status, 200, saved.text);
-  const first = (await sql("select id from device_sensor where device = $1", [device.id]))[0].id;
-
-  await report("level_test:35");
-  await until("the list is made again", async () => (await sql("select id from device_sensor where device = $1", [device.id]))[0]?.id !== first);
-  assert.deepEqual(await settingsOf(device), [setting]);
 
   await report("battery"); // it drops out for a while
   await until("the sensor is gone", async () => (await rows()).join() === "battery");
@@ -173,8 +168,8 @@ test("a device's settings survive the list of sensors it reports", async () => {
   assert.deepEqual(await settingsOf(device), [setting]);
   assert.deepEqual((await latest({ device: device.id }))[0].settings, [setting]);
 
-  // Someone who removes the sensor means it.
-  await call("DELETE", "devices/sensor", { as: MANAGER, body: { deviceId: device.id, sensorKey: "level_test:35" } });
+  // Once it is really gone, so are they.
+  await call("DELETE", "devices/sensor", { as: MANAGER, body: { deviceId: device.id, sensorKey: "level_test:35", listOnly: true } });
   assert.deepEqual(await settingsOf(device), []);
 });
 

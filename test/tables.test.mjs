@@ -121,6 +121,27 @@ test("an older install is brought up to date too, and nothing is ever removed", 
   assert.deepEqual(await db.query("select added_by_hand from device"), [{ added_by_hand: "keep" }]);
 });
 
+test("commands that were still being sent stop, and nothing is lost", async () => {
+  const { name, db } = await old(`${FILL}
+    insert into device_config (id, identity, state, action_name, action_type, value, created_at, updated_at) values
+      ('00000000-0000-4000-8000-0000000000c1', 'river-1', 0, 'reboot', 'Function', null, now() - interval '3 months', now()),
+      ('00000000-0000-4000-8000-0000000000c2', 'river-1', 1, 'reboot', 'Function', '1', now(), now());
+    insert into device_profile (name, def_config_schema, created_at, updated_at) values ('Ours', '{"wifi_ssid": "kept"}', now(), now());`);
+  const { code, output } = await update(name);
+  assert.equal(code, 0, output);
+  assert.deepEqual(await db.query("select state, value, sent_count from device_config order by id"), [
+    { state: 3, value: null, sent_count: 1 },
+    { state: 1, value: "1", sent_count: 0 },
+  ]);
+  assert.deepEqual(await db.query("select def_config_schema, sensor_limit from device_profile"), [{ def_config_schema: { wifi_ssid: "kept" }, sensor_limit: null }]);
+});
+
+test("a new install starts without anybody's WiFi", async () => {
+  const main = await connect("hyphen_api");
+  const [profile] = await main.query("select def_config_schema, sensor_limit from device_profile where name = 'HyphenElemental4'");
+  assert.deepEqual([profile.def_config_schema.wifi_ssid, profile.def_config_schema.wifi_pass, profile.sensor_limit], ["", "", 7]);
+});
+
 test("a failed update leaves everything as it was", async () => {
   const { name, db } = await old(`${FILL} create table site (id text);`);
   const before = await layout(db);

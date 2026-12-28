@@ -82,9 +82,13 @@ ORDER BY
     identity: string,
     topic: string,
     payload: string | Buffer,
+    /** False for a message to the device, which says nothing about it. */
+    fromDevice = true,
   ) {
-    const agent = new QueryAgent<Device>(Device, { where: { identity } });
-    await agent.updateByQuery({ lastTouched: new Date() });
+    if (fromDevice) {
+      const agent = new QueryAgent<Device>(Device, { where: { identity } });
+      await agent.updateByQuery({ lastTouched: new Date() });
+    }
     const stream = new DeviceStreams();
     stream.device = identity;
     stream.topic = topic;

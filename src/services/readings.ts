@@ -17,9 +17,25 @@ export type LatestReading = {
   >;
   sensors: { key: string; sensor: string }[];
   settings: { key: string; nickname: string | null; overrides: SettingOverrides }[];
-  /** `content` is empty when the message isn't JSON. */
-  message: { topic: string; receivedAt: Date; content: object | null } | null;
+  message: ({ topic: string; receivedAt: Date } & Content) | null;
 };
+type Content = {
+  /** Empty when the message isn't JSON. */
+  content: object | null;
+  /** The device says that nobody should act on it, such as after a repair. */
+  maintenance: boolean;
+};
+
+export type DayOfReadings = {
+  from: number;
+  to: number;
+  /** False when there were too many, and only the newest are here. */
+  complete: boolean;
+  /** The oldest first. */
+  messages: ({ at: number } & Content)[];
+};
+const DAY = 24 * 60 * 60 * 1000;
+const MOST = 5000;
 
 /** Messages about the device itself. Commands can also hold passwords. */
 const NOT_READINGS = [
@@ -27,7 +43,6 @@ const NOT_READINGS = [
   "%/Post/Variable/%",
   "%/Post/Register%",
   "%/Post/Heartbeat%",
-  "%/Post/Maintain%",
   "%/Config/%",
   "%/Get/Devices%",
 ];
@@ -39,6 +54,33 @@ const parse = (payload: Buffer) => {
   } catch {
     return null;
   }
+};
+
+const contentOf = ({ topic, payload }: { topic: string; payload: Buffer }): Content => ({
+  content: parse(payload),
+  maintenance: topic.includes("/Post/Maintain"),
+});
+
+export const dayOfReadings = async (asked: Record<string, unknown>): Promise<DayOfReadings> => {
+  if (!isId(asked.device)) return refuse("Say which device");
+  const device = await Device.findOneBy({ id: asked.device as UUID });
+  if (!device) throw new NotFoundError("Device not found");
+  const to = Date.now();
+  const from = to - DAY;
+  const rows: { topic: string; payload: Buffer; created_at: Date }[] =
+    await DataSourceRegistry.getInstance().dataSource.query(
+      `SELECT "topic", "payload", "created_at"
+         FROM "device_streams"
+        WHERE "device" = $1 AND "created_at" >= $2 AND "topic" NOT LIKE ALL($3)
+        ORDER BY "created_at" DESC
+        LIMIT $4`,
+      [device.identity, new Date(from), NOT_READINGS, MOST + 1],
+    );
+  const messages = rows
+    .slice(0, MOST)
+    .reverse()
+    .map((row) => ({ at: +row.created_at, ...contentOf(row) }));
+  return { from, to, complete: rows.length <= MOST, messages };
 };
 
 const newest = async (identities: string[]) => {
@@ -100,7 +142,7 @@ export const latestReadings = async (
         ? {
             topic: message.topic,
             receivedAt: message.created_at,
-            content: parse(message.payload),
+            ...contentOf(message),
           }
         : null,
     };

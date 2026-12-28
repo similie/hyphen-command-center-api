@@ -1,10 +1,4 @@
-import {
-  Entity,
-  Column,
-  EllipsiesBaseModelUUID,
-  QueryAgent,
-} from "@similie/ellipsies";
-import { DeviceShadowManager, ServiceRunner } from "src/services";
+import { Entity, Column, EllipsiesBaseModelUUID } from "@similie/ellipsies";
 import { UUID } from "@similie/hyphen-command-server-types";
 
 @Entity("device_config", { schema: "public" })
@@ -68,21 +62,18 @@ export default class DeviceConfig extends EllipsiesBaseModelUUID {
   })
   public noNullify: boolean;
 
-  public static async createConfig(config: Partial<DeviceConfig>) {
-    const savedDevices: DeviceConfig[] = [];
-    const bases = ServiceRunner.getSubscriptionsBase();
-    const query = new QueryAgent<DeviceConfig>(DeviceConfig);
-    for (const base of bases) {
-      config.topic = DeviceConfig.getConfigTopic(config, base);
-      const createdConfig = await query.create(config);
-      await DeviceShadowManager.sendConfigDetails(
-        createdConfig as DeviceConfig,
-      );
-      savedDevices.push(createdConfig as DeviceConfig);
-    }
-    // Implement your logic to send the device config
-    return savedDevices.length === 1 ? savedDevices.pop() : savedDevices;
-  }
+  /** Empty until it leaves. */
+  @Column("timestamp with time zone", {
+    name: "sent_at",
+    nullable: true,
+  })
+  public sentAt?: Date | null;
+
+  @Column("integer", {
+    name: "sent_count",
+    default: 0,
+  })
+  public sentCount: number;
 
   public static getConfigTopic(config: Partial<DeviceConfig>, base: string) {
     if (!config.actionName) {

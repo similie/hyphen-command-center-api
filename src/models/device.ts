@@ -30,8 +30,11 @@ import {
 import IdentityCertificates from "./certificate";
 import SourceRepository from "./repository";
 import { DeviceSensor, Sensor } from "./sensor";
-import { SensorTypeRules } from "src/services/sensor";
-import { signFirmwareKey } from "src/services/firmware-key";
+import { giveCommand } from "src/services/commands";
+import {
+  FIRMWARE_KEY_MINUTES,
+  signFirmwareKey,
+} from "src/services/firmware-key";
 import {
   checkDeviceInScript,
   typedBuildValues,
@@ -39,7 +42,6 @@ import {
 import {
   BuildPayload,
   DeviceConfigActionType,
-  DeviceConfigEnum,
   DeviceContentItems,
   SensorType,
 } from "./types";
@@ -102,11 +104,19 @@ export class DeviceProfile extends EllipsiesBaseModelUUID {
   })
   public cloudFlash: boolean;
 
+  /** The most sensors that a device can hold. Empty is no limit. */
+  @Column("integer", {
+    name: "sensor_limit",
+    nullable: true,
+  })
+  public sensorLimit?: number | null;
+
   public seeds() {
     return [
       {
         name: "HyphenElemental4",
         cloudFlash: true,
+        sensorLimit: 7,
         configSchema: {
           apn: "string",
           sim_pin: "string",
@@ -120,8 +130,8 @@ export class DeviceProfile extends EllipsiesBaseModelUUID {
         defConfigSchema: {
           apn: "internet",
           mqtt_port: 8883,
-          wifi_pass: "ChangeByDesign",
-          wifi_ssid: "Similie\\ Guests",
+          wifi_pass: "",
+          wifi_ssid: "",
           topic_base: "Hy/",
           mqtt_endpoint: "<your-endpoint>.iot.<region>.amazonaws.com",
           connection_type: 0,
@@ -352,6 +362,8 @@ export class Device extends EllipsiesBaseModelUUID {
   ) {
     const url = new URL(body.host);
     const { nonce, timestamp } = generateNonceAndTimestamp();
+    // The device couldn't download anything after that.
+    const until = new Date(Date.now() + FIRMWARE_KEY_MINUTES * 60_000);
     const payload = {
       port: +url.port || 443,
       host: url.hostname,
@@ -363,16 +375,16 @@ export class Device extends EllipsiesBaseModelUUID {
       timestamp,
     };
     const signed = await createSignedPayload(payload, body.deviceId);
-    const deviceConfig = await DeviceConfig.createConfig({
+    const deviceConfig = await giveCommand({
       identity: body.deviceId,
       user: user.uid,
-      state: DeviceConfigEnum.WAITING,
       actionName: "otaUpdate",
       actionType: DeviceConfigActionType.FUNCTION,
       noNullify: true,
       data: JSON.stringify(signed),
+      until,
     });
-    return deviceConfig as DeviceConfig;
+    return deviceConfig;
   }
 
   public static async getBuildArtifacts(
@@ -558,12 +570,11 @@ export class Device extends EllipsiesBaseModelUUID {
     try {
       await Device.update({ id: device.id }, { tzOffsetHours: tz });
 
-      const deviceConfig = await DeviceConfig.createConfig({
+      const deviceConfig = await giveCommand({
         identity: device.identity,
         user: user,
         noNullify: true,
-        state: DeviceConfigEnum.WAITING,
-        actionName: "setTimezone",
+          actionName: "setTimezone",
         actionType: DeviceConfigActionType.FUNCTION,
         data: `${tz}`,
       });
@@ -573,86 +584,6 @@ export class Device extends EllipsiesBaseModelUUID {
         "Could not update timezone: " + error.message,
       );
     }
-  }
-
-  public static async addSensorToDevice(
-    deviceId: string,
-    identity: string,
-    user?: UUID,
-  ) {
-    const agent = new QueryAgent<Device>(Device, {
-      where: { id: deviceId as UUID },
-    });
-    const device = await agent.findOneById(deviceId);
-    if (!device) {
-      throw new NotAcceptableError("Device not found");
-    }
-
-    const deviceSensor = await Sensor.findOne({
-      where: { identity },
-    });
-
-    if (!deviceSensor) {
-      throw new NotAcceptableError("Sensor not found on device");
-    }
-    const sRules = new SensorTypeRules(deviceSensor.sensorType, device);
-    const key = await sRules.build(deviceSensor.identity);
-    const newDeviceSensor = DeviceSensor.create({
-      device: device.id,
-      sensor: deviceSensor.id,
-      key,
-    });
-    const sensor = await newDeviceSensor.save();
-    await sRules.sendAddToChannel(key, device, user);
-
-    return { device, sensor };
-  }
-
-  public static async syncSensorWithDevice(deviceId: string, user?: UUID) {
-    const agent = new QueryAgent<Device>(Device, {
-      where: { id: deviceId as UUID },
-    });
-    const device = await agent.findOneById(deviceId);
-    if (!device) {
-      throw new NotAcceptableError("Device not found");
-    }
-
-    const sRules = new SensorTypeRules(SensorType.GENERIC, device);
-    await sRules.sendSyncToChannel(device, user);
-    return device;
-  }
-
-  public static async removeSensorFromDevice(
-    deviceId: string,
-    sensorKey: string,
-    user?: UUID,
-  ) {
-    const agent = new QueryAgent<Device>(Device, {
-      where: { id: deviceId as UUID },
-    });
-    const device = await agent.findOneById(deviceId);
-    if (!device) {
-      throw new NotAcceptableError("Device not found");
-    }
-
-    const deviceSensors = await DeviceSensor.find({
-      where: { device: device.id, key: sensorKey },
-    });
-    const sensorToRemove = deviceSensors.pop();
-    if (!sensorToRemove) {
-      throw new NotAcceptableError("Sensor not found on device");
-    }
-
-    const sensorRecord = await Sensor.findOne({
-      where: { id: sensorToRemove.sensor as UUID },
-    });
-
-    await sensorToRemove.remove();
-    await DeviceSensorSetting.delete({ device: device.id, key: sensorKey });
-    const sRules = new SensorTypeRules(sensorRecord.sensorType, device);
-    await sRules.sendRemoveToChannel(sensorToRemove.key, device, user);
-
-    return { device, sensor: sensorToRemove };
   }
 
   private static correctConfigForPIO(

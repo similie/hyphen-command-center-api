@@ -1,5 +1,5 @@
 import type { QueryRunner } from "@similie/ellipsies";
-import { addStartingHighlights } from "../services/starters";
+import { addStartingCommands, addStartingHighlights } from "../services/starters";
 
 /**
  * Every change to the tables needs a line here, even when it has nothing to
@@ -10,4 +10,16 @@ import { addStartingHighlights } from "../services/starters";
 export const migrations: {
   name: string;
   run?: (db: QueryRunner) => Promise<void>;
-}[] = [{ name: "2026-12 sites and highlights", run: addStartingHighlights }];
+}[] = [
+  { name: "2026-12 sites and highlights", run: addStartingHighlights },
+  {
+    name: "2026-12 commands",
+    run: async (db) => {
+      await addStartingCommands(db);
+      // Older versions sent these again after every message, without end.
+      await db.query(
+        `UPDATE "device_config" SET "state" = 3, "sent_count" = 1 WHERE "state" = 0`,
+      );
+    },
+  },
+];

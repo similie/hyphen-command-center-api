@@ -37,8 +37,7 @@ export function mqttTopicMatch(topic: string, pattern: string) {
 export class ForwarderService {
   constructor() {}
   async processMessageForDevice(
-    owner: UUID,
-    ownedBy: ParameterValueOwnerBy,
+    owners: { owner: UUID; ownedBy: ParameterValueOwnerBy }[],
     ctx: MsgCtx,
     cb: (
       target: ForwarderTarget[],
@@ -46,20 +45,22 @@ export class ForwarderService {
       ctx: MsgCtx,
     ) => Promise<void>,
   ) {
+    if (!owners.length) return;
     const forwarders = await Forwarder.find({
-      where: { enabled: true, owner, ownedBy },
+      where: owners.map((of) => ({ enabled: true, ...of })),
+      order: { order: "ASC", createdAt: "ASC" },
     });
     // we only process forwarders whose topic pattern matches the incoming topic
     const matches = forwarders.filter((f) =>
       mqttTopicMatch(ctx.topic, f.topicPattern),
     );
 
-    // console.log("GOT THESE MATCHES", matches);
     if (!matches.length) return;
 
     for (const fwd of matches) {
       try {
-        await this.runForwarder(fwd, ctx, cb);
+        // Decoders change what they get, so each starts with its own.
+        await this.runForwarder(fwd, { ...ctx, device: { ...ctx.device } }, cb);
       } catch (e) {
         // TODO: log, retry policy, DLQ, metrics
         console.error(`[Forwarder:${fwd.name}] failed`, e);

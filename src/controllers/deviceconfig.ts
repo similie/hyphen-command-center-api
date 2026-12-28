@@ -12,7 +12,9 @@ import {
 } from "@similie/ellipsies";
 import { Device, DeviceConfig } from "src/models";
 import { DeviceShadowManager } from "src/services";
-import { DeviceConfigActionType, DeviceConfigEnum } from "../models/types";
+import { cancelCommand, giveCommand } from "../services/commands";
+import { isId } from "../services/check";
+import { DeviceConfigActionType } from "../models/types";
 
 const isTopicPart = (value: unknown): value is string =>
   typeof value === "string" && /^[^/+#$\0]+$/.test(value);
@@ -42,7 +44,7 @@ export default class DeviceConfigController extends EllipsiesController<DeviceCo
     next();
   })
   public override async create(
-    @Body() config: Partial<DeviceConfig>,
+    @Body() config: Partial<DeviceConfig> & { wait?: unknown },
   ): Promise<DeviceConfig | DeviceConfig[]> {
     const { identity, actionName, actionType } = config;
     if (
@@ -58,19 +60,17 @@ export default class DeviceConfigController extends EllipsiesController<DeviceCo
     ) {
       throw new BadRequestError("Unknown action type");
     }
-    return DeviceConfig.createConfig(config);
+    const { data, user, wait } = config;
+    return giveCommand({ identity, actionName, actionType, data, user, wait: wait === true });
   }
 
   public override async update(
     body: IModelUpdateValues<DeviceConfig>,
   ): Promise<DeviceConfig | DeviceConfig[] | null> {
-    if (!body.query || !body.query.id) {
+    if (!isId(body.query?.id)) {
       throw new BadRequestError("ID is required for update");
     }
-    return super.update({
-      query: body.query,
-      update: { state: DeviceConfigEnum.CANCELED },
-    });
+    return cancelCommand(body.query.id);
   }
 
   @Post("/publish")

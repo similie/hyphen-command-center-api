@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import JSZip from "jszip";
-import { ROLE, call, createDevice, deviceMessage, session, sign, sql, stack, takeCalls } from "./support/api.mjs";
+import { ROLE, call, createDevice, deviceMessage, onlineDevice, session, sign, sql, stack, takeCalls } from "./support/api.mjs";
 
 const { VISITOR, MANAGER, ADMIN } = ROLE;
 const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]+/;
@@ -27,7 +27,7 @@ const startUpdate = async (identity, buildId) => {
 };
 
 test("a device downloads its firmware with the key it was sent", async () => {
-  const { identity } = await createDevice();
+  const { identity } = await onlineDevice();
   const buildId = await build(identity);
   const { order } = await startUpdate(identity, buildId);
   // This is the request the firmware makes: the path from the order, and its key.
@@ -38,7 +38,7 @@ test("a device downloads its firmware with the key it was sent", async () => {
 });
 
 test("that key opens nothing else", async () => {
-  const [mine, other] = [await createDevice(), await createDevice()];
+  const [mine, other] = [await onlineDevice(), await onlineDevice()];
   const [buildId, otherBuild] = [await build(mine.identity), await build(other.identity)];
   const { order } = await startUpdate(mine.identity, buildId);
   const as = order.token;
@@ -69,7 +69,7 @@ test("a person's session, or a made-up key, doesn't download firmware", async ()
 });
 
 test("the key reaches the device only: not the person, the saved record, the history or the live feed", async () => {
-  const { identity } = await createDevice();
+  const { identity } = await onlineDevice();
   const { res, sent } = await startUpdate(identity, await build(identity));
   assert.match(sent.message, JWT, "the device gets it");
   assert.doesNotMatch(res.text, JWT, "the answer");

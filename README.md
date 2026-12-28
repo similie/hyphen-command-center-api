@@ -140,6 +140,7 @@ MQTT_SUBSCRIPTIONS="Hy/#" # this is the base MQTT topic for listing to payloads.
 JWT_CLIENT_SECRET= # openssl rand -hex 32. The API does not start without it. This MUST match the UI frontend secret key. The JWT coming from your UI must be decoded by the API
 ENV_SECRET_KEY= # openssl rand -hex 16, exactly 32 characters. We encrypt values in the database. This is a secret key for that encryption
 REDIS_CONFIG_URL=redis://localhost:6379/1 # this needs to be the same redis URL and DB as the UI.
+COMMAND_ANSWER_SECONDS=60 # optional. How long a device has to answer a command before it counts as "no answer"
 ALLOWED_ORIGINS= # optional. Other web addresses that may use this API, separated by commas. The Application URL in the Command Center settings and the phone apps are always allowed
 HOST_BUILDS_PATH= # this defaults to os.tmpDir but for our docker containers, we need to specify
 API_SERVICE_ROUTES=/api/v2/ # Similie microservices are on version 2
@@ -166,7 +167,7 @@ The update happens as a whole or not at all, and it never removes a table or a c
 
 - Designed to scale with leader election that ensures only one container processes MQTT messages at a time.
 - Docker socket mounting allows isolated firmware build environments.
-- Seeds are executed via as functions in your models. The sensors and highlights a new install starts with are in `src/services/starters.ts`; they are written once and stay deleted when somebody deletes them.
+- Seeds are executed via as functions in your models. The sensors, highlights and command descriptions a new install starts with are in `src/services/starters.ts`; they are written once and stay deleted when somebody deletes them.
 - Easily manage your fleet security with certificate-based access to your network
 - Requires Hyphen Connect and ESP32-based hardware (some features require HyphenOS).
 

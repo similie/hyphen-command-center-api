@@ -1,6 +1,5 @@
 import {
   Device,
-  DeviceConfig,
   DeviceRegistration,
   DeviceSensor,
   DeviceStream,
@@ -11,7 +10,6 @@ import {
 import { RedisCache } from "@similie/hyphen-command-server-types";
 import {
   generateUniqueUUID,
-  MQTTFunctionalResponse,
   UUID,
   JobValue,
   jQueue,
@@ -20,7 +18,6 @@ import {
 import { MqttClientManager } from "src/mqtt";
 import { QueryAgent } from "@similie/ellipsies";
 import {
-  DeviceConfigEnum,
   ForwarderDeliverables,
   ForwarderTarget,
   ForwarderTargetKind,
@@ -32,20 +29,23 @@ import { ForwarderService } from "./forwarder";
 import { CertificateManager } from "./certificate-manager";
 import { ServiceRunner } from "./runner";
 import { withoutFirmwareKey } from "./firmware-key";
+import {
+  deviceSpoke,
+  isFromUs,
+  startCommands,
+  takeAnswer,
+  withoutSecretValue,
+} from "./commands";
+import { sensorAnswered, takeOverSensors } from "./sensor";
 export class DeviceShadowManager {
   private static _instance: DeviceShadowManager | undefined;
   private readonly QUEUE_CONNECTION_MESSAGE = "process-device-stream";
   private static readonly QUEUE_FORWARD_REQUEST = "process-device-forward";
   private static readonly QUEUE_FORWARD_ARTIFACTS =
     "process-device-forward-artifacts";
-  private readonly QUEUE_CONNECTION_MESSAGE_CONFIG =
-    "process-device-config-stream";
-  private readonly QUEUE_CONFIG_PROCESS = "processed-pending-config";
   private readonly QUEUE_DEVICE_SENSOR = "processed-device-sensor";
   private readonly OTA_TOPIC_PREFIX = "ota-ack-queue";
   private readonly _queue: jQueue;
-  private readonly _queueConfig: jQueue;
-  private readonly _configQueue: jQueue;
   private readonly _sensorQueue: jQueue;
   private readonly _ackQueue: jQueue;
   private static _forwardQueue: jQueue;
@@ -58,23 +58,15 @@ export class DeviceShadowManager {
       DeviceShadowManager.QUEUE_FORWARD_ARTIFACTS,
     );
     this._queue = QueueManager.get.queue(this.QUEUE_CONNECTION_MESSAGE);
-    this._configQueue = QueueManager.get.queue(this.QUEUE_CONFIG_PROCESS);
     this._sensorQueue = QueueManager.get.queue(this.QUEUE_DEVICE_SENSOR);
     this._ackQueue = QueueManager.get.queue(this.OTA_TOPIC_PREFIX);
-    this._queueConfig = QueueManager.get.queue(
-      this.QUEUE_CONNECTION_MESSAGE_CONFIG,
-      QueueManager.get.delaySecondsOpt(5),
-    );
     QueueManager.get.worker(
       this.QUEUE_CONNECTION_MESSAGE,
       DeviceShadowManager.processDeviceStream,
       QueueManager.get.concurrentOpt(10),
     );
 
-    QueueManager.get.worker(
-      this.QUEUE_CONNECTION_MESSAGE_CONFIG,
-      DeviceShadowManager.processConfig,
-    );
+    startCommands();
 
     QueueManager.get.worker(
       DeviceShadowManager.QUEUE_FORWARD_REQUEST,
@@ -114,21 +106,6 @@ export class DeviceShadowManager {
 
   private isDeliveryTopic(topic: string) {
     return topic.includes(`/Post/`);
-  }
-
-  private isFunctionTopic(deviceId: string, topic: string) {
-    return topic.includes(`/Post/Function/${deviceId}/`);
-  }
-
-  private isVariableTopic(deviceId: string, topic: string) {
-    return topic.includes(`/Post/Variable/${deviceId}/`);
-  }
-
-  private isConfigActionTopic(deviceId: string, topic: string) {
-    return (
-      this.isFunctionTopic(deviceId, topic) ||
-      this.isVariableTopic(deviceId, topic)
-    );
   }
 
   private functionResultsTopic(deviceId: string) {
@@ -190,7 +167,7 @@ export class DeviceShadowManager {
         device || id || foundId,
       );
       // our devices are cached, so we need to update the lastTouched field
-      if (foundDevice) {
+      if (foundDevice && !isFromUs(topic)) {
         foundDevice.lastTouched =
           !stale && date && typeof date === "string"
             ? new Date(date)
@@ -212,7 +189,7 @@ export class DeviceShadowManager {
     if (!device) {
       return;
     }
-    DeviceStream.logStream(device.identity, topic, message)
+    DeviceStream.logStream(device.identity, topic, message, !isFromUs(topic))
       .then(() => {
         console.log(
           `Logged stream for device ${device?.identity} on topic ${topic}`,
@@ -221,50 +198,6 @@ export class DeviceShadowManager {
       .catch((err) => {
         console.error("Error logging device stream:", err);
       });
-  }
-
-  /*
-  *{
-  "value": -1,
-  "key": "setLowPowerMode",
-  "id": "73e32127dd07184e9d207604",
-  "request": "123"
-}
-*/
-
-  private async processRequest(
-    _topic: string,
-    message: Buffer<ArrayBufferLike>,
-    device: Device,
-  ) {
-    try {
-      const msgStr = message.toString();
-      const payload = JSON.parse(msgStr) as MQTTFunctionalResponse;
-      if (payload.id !== device.identity) {
-        return;
-      }
-
-      const agent = new QueryAgent<DeviceConfig>(DeviceConfig, {});
-      const config = await agent.findOneBy({ id: payload.request as UUID });
-
-      if (!config || config.state !== DeviceConfigEnum.WAITING) {
-        return;
-      }
-
-      config.value = String(payload.value);
-      config.state = DeviceConfigEnum.RESOLVED; // Mark as resolved
-      await config.save();
-      setTimeout(async () => {
-        // wait 2 seconds before adding to config queue
-        // we found that the command center UI may not be ready to accept new config immediately
-        await this._configQueue.add(this.QUEUE_CONFIG_PROCESS, {
-          ...config,
-          data: config.data && withoutFirmwareKey(config.data),
-        });
-      }, 2000);
-    } catch (e) {
-      console.error("Error processing config request response:", e);
-    }
   }
 
   private async saveHeartbeat(message: Buffer<ArrayBufferLike>) {
@@ -331,32 +264,31 @@ export class DeviceShadowManager {
     return null;
   }
 
-  private async setDevicesApplied(
-    message: Buffer<ArrayBufferLike>,
-    device: Device,
-  ) {
+  private async takeSensorList(message: Buffer<ArrayBufferLike>, device: Device) {
     try {
-      const msgStr = message.toString();
-      const messageValue = JSON.parse(msgStr) as {
-        device: string;
-        payload: Record<string, string>;
-      };
-      console.log("Setting device applied with payload:", messageValue);
-      if (!messageValue.payload) {
-        return;
-      }
-      await DeviceSensor.delete({ device: device.id });
-      const sensors: DeviceSensor[] = [];
-      for (const [_key, value] of Object.entries(messageValue.payload)) {
-        const ds = await DeviceSensor.applyDeviceSync(value, device);
-        if (ds) {
-          sensors.push(ds);
-        }
-      }
-
-      this._sensorQueue.add(this.QUEUE_DEVICE_SENSOR, { sensors, device });
+      const sensors = await takeOverSensors(message.toString(), device);
+      if (sensors) this.sensorsChanged(sensors, device);
     } catch (e) {
       console.error("Error setting devices applied", e);
+    }
+  }
+
+  /** Command Center listens to this. */
+  private sensorsChanged(sensors: DeviceSensor[], device: Device) {
+    return this._sensorQueue.add(this.QUEUE_DEVICE_SENSOR, { sensors, device });
+  }
+
+  private async takeAnswer(message: Buffer<ArrayBufferLike>, device: Device) {
+    try {
+      const command = await takeAnswer(message.toString(), device);
+      if (command && (await sensorAnswered(command, device))) {
+        await this.sensorsChanged(
+          await DeviceSensor.findBy({ device: device.id }),
+          device,
+        );
+      }
+    } catch (error) {
+      console.error("Could not read an answer:", (error as Error).message);
     }
   }
 
@@ -384,7 +316,7 @@ export class DeviceShadowManager {
     device: Device,
   ) {
     if (this.isVariableOrFunctionTopic(topic, device.identity)) {
-      await this.processRequest(topic, message, device);
+      await this.takeAnswer(message, device);
     } else if (this.isRegistrationTopic(device.identity, topic)) {
       // Handle registration topic
       console.log(`Device ${device.identity} registered.`);
@@ -409,7 +341,7 @@ export class DeviceShadowManager {
       console.log(`Device ${device.identity} delivery received.`);
       await this.checkTopicForwarderForDevice(topic, message, device);
     } else if (this.deviceSyncTopic(topic)) {
-      await this.setDevicesApplied(message, device);
+      await this.takeSensorList(message, device);
     }
   }
 
@@ -435,67 +367,8 @@ export class DeviceShadowManager {
     }
   }
 
-  public static async sendFunctionToDevice(
-    device: Device,
-    func: string,
-    body: string,
-  ) {
-    const topic = `/Post/Function/${device.identity}/${func}/`;
-  }
-
   public static async sendMQTTMessage(topic: string, message: string = "") {
     await MqttClientManager.getClient().publish(topic, message);
-  }
-
-  private static appendConfigTopic(topic: string, identity: string) {
-    return `${topic.endsWith("/") ? topic : `${topic}/`}${identity}`;
-  }
-
-  public static async sendConfigDetails(config: DeviceConfig & { id: UUID }) {
-    return DeviceShadowManager.sendMQTTMessage(
-      DeviceShadowManager.appendConfigTopic(config.topic, config.id),
-      config.data,
-    );
-  }
-
-  private static async processConfig(job: JobValue) {
-    const data = job.data as DeviceConfig & { id: UUID };
-    const agent = new QueryAgent<DeviceConfig>(DeviceConfig, {});
-    // we are going to re-fetch the device to ensure we have the latest
-    const config = await agent.findOneById(data.id);
-    if (!config || config.state !== DeviceConfigEnum.WAITING) {
-      return;
-    }
-    // now send the MQTT message
-    try {
-      await DeviceShadowManager.sendMQTTMessage(
-        DeviceShadowManager.appendConfigTopic(config.topic, config.id),
-        config.data,
-      );
-    } catch (e) {
-      console.error("Error sending MQTT message:", e);
-    }
-  }
-
-  private async applyPendingConfig(device: Device): Promise<DeviceConfig[]> {
-    const agent = new QueryAgent<DeviceConfig>(DeviceConfig, {
-      where: { state: DeviceConfigEnum.WAITING, identity: device.identity },
-    });
-    // we are going to re-fetch the device to ensure we have the latest
-    const values = (await agent.getObjects()) as DeviceConfig[];
-
-    console.log(
-      `Found ${values.length} pending config(s) for device ${device.identity}`,
-    );
-    for (const config of values) {
-      // Process each pending config
-      console.log(
-        `Processing pending config for device ${device.identity}:`,
-        config.id,
-      );
-      await this._queueConfig.add(this.QUEUE_CONNECTION_MESSAGE_CONFIG, config);
-    }
-    return values;
   }
 
   private static async processDeviceStream(job: JobValue) {
@@ -509,12 +382,11 @@ export class DeviceShadowManager {
       return;
     }
 
-    const shadowProcess = DeviceShadowManager.get;
-    await shadowProcess.processActions(topic, message, device);
-    if (shadowProcess.isConfigActionTopic(device.identity, topic)) {
+    if (isFromUs(topic)) {
       return;
     }
-    await shadowProcess.applyPendingConfig(device);
+    await DeviceShadowManager.get.processActions(topic, message, device);
+    await deviceSpoke(device.identity);
   }
 
   public static async sendHttp(url: string, request: RequestInit) {
@@ -644,25 +516,25 @@ export class DeviceShadowManager {
   ) {
     const forwarder = new ForwarderService();
     // What is sent on stays as it was before devices had a site.
-    const { site: _site, ...known } = payload.device;
+    const { site, ...known } = payload.device;
     payload = { ...payload, device: known as Device };
 
     try {
+      const sensors = await DeviceSensor.findBy({ device: device.id });
+      const system = CertificateManager.instance.id;
+      const { DEVICE, SITE, SENSOR, SYSTEM } = ParameterValueOwnerBy;
+      const owners = [
+        { owner: device.id, ownedBy: DEVICE },
+        ...(site ? [{ owner: site, ownedBy: SITE }] : []),
+        ...[...new Set(sensors.map(({ sensor }) => sensor))].map((owner) => ({
+          owner,
+          ownedBy: SENSOR,
+        })),
+        ...(system ? [{ owner: system, ownedBy: SYSTEM }] : []),
+      ];
       await forwarder.processMessageForDevice(
-        device.id,
-        ParameterValueOwnerBy.DEVICE,
-        { ...payload },
-        this.processForwarderCallback.bind(this),
-      );
-
-      const systemID = CertificateManager.instance.id;
-      if (!systemID) {
-        return;
-      }
-      await forwarder.processMessageForDevice(
-        systemID as UUID,
-        ParameterValueOwnerBy.SYSTEM,
-        { ...payload },
+        owners as { owner: UUID; ownedBy: ParameterValueOwnerBy }[],
+        payload,
         this.processForwarderCallback.bind(this),
       );
     } catch (e) {
@@ -679,6 +551,7 @@ export class DeviceShadowManager {
       // Our own order to a device, heard back. Its key is for the device only.
       message = withoutFirmwareKey(messageStr);
     }
+    message = await withoutSecretValue(topic, message.toString());
     const device = await this.pullDevice(messageStr, topic);
     await this.applyStream(topic, message, device);
     const send = {

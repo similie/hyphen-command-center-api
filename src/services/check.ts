@@ -1,11 +1,25 @@
-import { BadRequestError, HttpError, In } from "@similie/ellipsies";
+import { BadRequestError, HttpError, In, IsNull } from "@similie/ellipsies";
 import type { UUID } from "@similie/hyphen-command-server-types";
-import { DeviceProfile, DeviceSensor, Highlight, Sensor, Site } from "../models";
+import {
+  CommandDescription,
+  Device,
+  DeviceProfile,
+  DeviceSensor,
+  Forwarder,
+  Highlight,
+  Sensor,
+  Site,
+} from "../models";
 import {
   HIGHLIGHT_DISPLAYS,
+  DeviceConfigActionType,
+  INPUT_KINDS,
+  ParameterValueOwnerBy,
+  type CommandInput,
   type HighlightSource,
   type SettingOverrides,
 } from "../models/types";
+import { CertificateManager } from "./certificate-manager";
 
 /** The checks on what people set up. A refusal says what to change. */
 export const refuse = (reason: string): never => {
@@ -77,6 +91,18 @@ export const checkDeviceSite = async (values?: object) => {
       refuse("There is no such site");
     }
   }
+};
+
+// ---------- device profiles
+export const checkProfile = (values: Partial<DeviceProfile>) => {
+  const count = (value: unknown, what: string) => {
+    if (!Number.isInteger(value) || (value as number) < 1) refuse(`${what} must be 1 or more`);
+  };
+  if (values.offline !== undefined) count(values.offline, "The minutes until a device is offline");
+  if (values.sensorLimit !== undefined && values.sensorLimit !== null) {
+    count(values.sensorLimit, "The most sensors on a device");
+  }
+  return values;
 };
 
 // ---------- highlights
@@ -216,8 +242,147 @@ export const checkOverrides = async (
 export const checkNickname = (value: unknown) =>
   optionalText(value, "The name on this device") ?? null;
 
+// ---------- what a function or variable means
+const INPUT = ["kind", "min", "max", "whole", "unit", "choices", "hint", "secret"];
+const yesOrNo = (value: unknown, what: string) =>
+  value === undefined || typeof value === "boolean" ? (value as boolean | undefined) : refuse(`${what} is yes or no`);
+/** Answers come as numbers or words, and are compared as text. */
+const answerText = (value: unknown, what: string) =>
+  text(typeof value === "number" ? String(value) : value, what);
+const list = (value: unknown, what: string) =>
+  Array.isArray(value) && value.length <= 50 ? value : refuse(`${what} must be a short list`);
+const once = (values: string[], what: string) => {
+  if (new Set(values).size !== values.length) refuse(`${what} is in the list twice`);
+};
+
+const checkInput = (value: unknown): CommandInput => {
+  if (!isObject(value)) return refuse("The value must say what to type");
+  onlyKnown(value, INPUT, "A value");
+  const kind = value.kind as CommandInput["kind"];
+  if (!INPUT_KINDS.includes(kind)) refuse(`A value is one of these: ${INPUT_KINDS.join(", ")}`);
+  const bound = (what: "min" | "max") =>
+    value[what] === undefined ? undefined : number(value[what], "The limit");
+  const [min, max] = [bound("min"), bound("max")];
+  if (min !== undefined && max !== undefined && min > max) {
+    refuse("The lowest value is higher than the highest");
+  }
+  const choices =
+    kind === "choice"
+      ? list(value.choices, "The choices").map((choice) => ({
+          value: answerText(choice?.value, "The value of a choice"),
+          label: text(choice?.label, "The name of a choice"),
+        }))
+      : undefined;
+  if (choices && !choices.length) refuse("Add at least one choice");
+  once(choices?.map((choice) => choice.value) ?? [], "A choice");
+  return filled({
+    kind,
+    ...(kind === "number" && { min, max, whole: yesOrNo(value.whole, "Whole numbers only") }),
+    unit: optionalText(value.unit, "The unit", 40),
+    choices,
+    hint: optionalText(value.hint, "The example", 200),
+    secret: yesOrNo(value.secret, "Hiding the value"),
+  });
+};
+
+const checkRefusals = (value: unknown) => {
+  const refusals = list(value, "The answers").map((refusal) => {
+    if (!isObject(refusal)) return refuse("An answer needs the value that the device sends");
+    onlyKnown(refusal, ["answer", "reason"], "An answer");
+    return filled({
+      answer: answerText(refusal.answer, "The answer"),
+      reason: optionalText(refusal.reason, "The reason", 300),
+    });
+  });
+  once(refusals.map((refusal) => refusal.answer), "An answer");
+  return refusals;
+};
+
+export const checkCommandDescription = async (
+  values: Partial<CommandDescription>,
+  ids?: string[],
+) => {
+  const tidy = { ...values };
+  const current = ids?.length === 1 ? await CommandDescription.findOneBy({ id: ids[0] as UUID }) : null;
+  if (!ids || "type" in values) {
+    if (!Object.values<string>(DeviceConfigActionType).includes(values.type as string)) {
+      refuse("It is a Function or a Variable");
+    }
+  }
+  if (!ids || "name" in values) {
+    tidy.name = text(values.name, "The name");
+    if (!/^[^/+#$*\s\0]+\*?$/.test(tidy.name)) {
+      refuse("The name must be as the device registers it. It may end with * for every name that starts so.");
+    }
+  }
+  if ("profile" in values) {
+    tidy.profile = values.profile || null;
+    if (tidy.profile && (!isId(tidy.profile) || !(await DeviceProfile.existsBy({ id: tidy.profile as UUID })))) {
+      refuse("There is no such device profile");
+    }
+  }
+  if (!ids || "input" in values) tidy.input = checkInput(values.input ?? { kind: "text" });
+  if (!ids || "refusals" in values) tidy.refusals = checkRefusals(values.refusals ?? []);
+  if ("description" in values) tidy.description = optionalText(values.description, "The description", 500) ?? null;
+  if ("confirm" in values) tidy.confirm = optionalText(values.confirm, "The warning", 500) ?? null;
+  yesOrNo(values.repeat, "Safe to repeat");
+  yesOrNo(values.listed, "Shown under Controls");
+
+  const whole = { ...current, ...tidy };
+  if (whole.repeat && whole.confirm) {
+    refuse("Something that needs a warning isn't safe to repeat");
+  }
+  if (!ids || "name" in values || "type" in values || "profile" in values) {
+    if (ids && ids.length > 1) refuse("Change these one at a time");
+    const same = await CommandDescription.findBy({
+      type: whole.type,
+      name: whole.name,
+      profile: whole.profile ?? IsNull(),
+    });
+    if (same.some(({ id }) => !ids?.includes(id as string))) {
+      conflict(`${whole.name} is described already. Change that one.`);
+    }
+  }
+  return tidy;
+};
+
+// ---------- forwarders
+/** What a forwarder can run on. The system stands for every device. */
+const RUNS_ON = () =>
+  ({
+    [ParameterValueOwnerBy.DEVICE]: [Device as unknown as typeof Site, "device"],
+    [ParameterValueOwnerBy.SITE]: [Site, "site"],
+    [ParameterValueOwnerBy.SENSOR]: [Sensor as unknown as typeof Site, "sensor"],
+  }) as Partial<Record<ParameterValueOwnerBy, [typeof Site, string]>>;
+
+export const checkForwarder = async (values: Partial<Forwarder>, changes = false) => {
+  const tidy = { ...values };
+  if (changes && !("ownedBy" in tidy) && !("owner" in tidy)) return tidy;
+  if (changes && tidy.ownedBy === undefined) refuse("Say what this forwarder runs on");
+  const { ownedBy = ParameterValueOwnerBy.SYSTEM, owner } = tidy;
+  if (ownedBy === ParameterValueOwnerBy.SYSTEM) {
+    return { ...tidy, ownedBy, owner: owner || (CertificateManager.instance.id as UUID) };
+  }
+  const [model, name] =
+    RUNS_ON()[ownedBy] ??
+    refuse("A forwarder runs on every device, a site, a sensor or one device");
+  if (!isId(owner) || !(await model.existsBy({ id: owner as UUID }))) {
+    refuse(`There is no such ${name}`);
+  }
+  return tidy;
+};
+
+export const checkNoForwarders = async (
+  ownedBy: ParameterValueOwnerBy.SITE | ParameterValueOwnerBy.SENSOR,
+  ids: string[],
+) => {
+  const [first] = await Forwarder.findBy({ ownedBy, owner: In(ids) });
+  if (first) conflict(`The forwarder "${first.name}" runs on this ${ownedBy}. Change it first.`);
+};
+
 /** A sensor that a device has keeps its place in the library. */
 export const checkSensorsUnused = async (ids: string[]) => {
+  await checkNoForwarders(ParameterValueOwnerBy.SENSOR, ids);
   if (await DeviceSensor.onDevices().andWhere({ sensor: In(ids) }).getCount()) {
     conflict("This sensor is on a device. Take it off the device first.");
   }

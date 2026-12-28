@@ -8,6 +8,7 @@ import {
 } from "@similie/ellipsies";
 import type { UUID } from "@similie/hyphen-command-server-types";
 import {
+  CommandDescriptionController,
   DecoderController,
   DeviceConfigController,
   DeviceController,
@@ -147,6 +148,7 @@ const buildRules = () => {
     getDeviceDetails: VISITOR,
     getDeviceSensors: VISITOR,
     latest: VISITOR,
+    readings: VISITOR,
     setSensor: MANAGER,
     rebuildCertificate: MANAGER,
     updateTimezoneOnDevice: MANAGER,
@@ -171,6 +173,7 @@ const buildRules = () => {
     ...changes(USER_MANAGER),
     usage: VISITOR,
   });
+  allow(CommandDescriptionController, { ...reads(MANAGER), ...changesWhole(USER_MANAGER) });
   allow(HighlightController, { ...reads(VISITOR), ...changesWhole(USER_MANAGER) });
   allow(SiteController, { ...reads(VISITOR), ...changesWhole(MANAGER) });
   allow(DeviceProfileController, { ...reads(VISITOR), ...changes(USER_MANAGER) });
@@ -237,6 +240,7 @@ const withoutSecrets = (role: Role, value: any): any => {
   if (!value || typeof value !== "object") return value;
   if (Array.isArray(value)) return value.map((item) => withoutSecrets(role, item));
   if (value instanceof DeviceConfig) {
+    if (value.meta?.secret) return { ...value, data: null };
     return typeof value.data === "string"
       ? { ...value, data: withoutFirmwareKey(value.data) }
       : value;

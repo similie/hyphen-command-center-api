@@ -18,3 +18,4 @@ export { default as DecoderController } from "./decoder";
 export { default as SensorController } from "./sensor";
 export { default as SiteController } from "./site";
 export { default as HighlightController } from "./highlight";
+export { default as CommandDescriptionController } from "./command-description";

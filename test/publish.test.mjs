@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { ROLE, call, createDevice, takeCalls } from "./support/api.mjs";
+import { ROLE, call, createDevice, onlineDevice, takeCalls } from "./support/api.mjs";
 
 const { MANAGER, ADMIN } = ROLE;
 const published = async () => (await takeCalls()).filter((c) => c.what === "published").map((c) => c.detail);
@@ -37,7 +37,7 @@ test("a message to anything else is refused, whoever sends it", async () => {
 });
 
 test("a function call goes to a device that exists, and nowhere else", async () => {
-  const { identity } = await createDevice();
+  const { identity } = await onlineDevice();
   await takeCalls();
   const send = (body) => call("POST", "devicesconfig", { as: MANAGER, body: { state: 0, actionType: "Function", actionName: "restart", data: "1", ...body } });
   const ok = await send({ identity });

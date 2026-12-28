@@ -4,6 +4,9 @@ export enum ParameterValueOwnerBy {
   APPLICATION = "application",
   INTEGRATION = "integration",
   DEVICE = "device",
+  /** For forwarders: every device in a site, or with a sensor. */
+  SITE = "site",
+  SENSOR = "sensor",
 }
 
 export enum DeviceConfigActionType {

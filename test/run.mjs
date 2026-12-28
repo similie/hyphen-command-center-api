@@ -98,6 +98,7 @@ try {
       ENV_SECRET_KEY: secret.slice(0, 32),
       ALLOWED_ORIGINS: "https://extra.example.test, https://other.example.test/",
       AWS_EC2_METADATA_DISABLED: "true",
+      COMMAND_ANSWER_SECONDS: "1",
       AWS_CONFIG_FILE: "/dev/null",
       AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
       ...JSON.parse(process.env.TEST_API_ENV ?? "{}"),

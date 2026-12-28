@@ -23,10 +23,13 @@ import { UUID } from "@similie/hyphen-command-server-types";
 import { DeviceConfig, SourceRepository } from "src/models";
 import { DeviceSensor, Sensor } from "src/models/sensor";
 import DeviceSensorSetting from "src/models/device-sensor-setting";
-import { checkDeviceSite, forgetSource } from "src/services/check";
+import { checkDeviceSite, checkProfile, forgetSource } from "src/services/check";
+import { addSensor, askForSensors, removeSensor } from "src/services/sensor";
 import {
+  dayOfReadings,
   latestReadings,
   saveSensorSetting,
+  type DayOfReadings,
   type LatestReading,
 } from "src/services/readings";
 import { CheckedController } from "./checked";
@@ -75,6 +78,9 @@ export class RepositoryController extends EllipsiesController<SourceRepository> 
 export class DeviceProfileController extends CheckedController<DeviceProfile> {
   public constructor() {
     super(DeviceProfile);
+  }
+  protected override async check(values: Partial<DeviceProfile>) {
+    return checkProfile(values);
   }
   protected override async onRemoval(ids: string[]) {
     return () => forgetSource("profile", ids);
@@ -180,6 +186,12 @@ export class DeviceController extends EllipsiesController<Device> {
     return latestReadings(req.query);
   }
 
+  /** Every reading of one device in the last 24 hours. */
+  @Get("/readings")
+  public async readings(@Req() req: ExpressRequest): Promise<DayOfReadings> {
+    return dayOfReadings(req.query);
+  }
+
   /** How this device shows one of its sensors. Nothing in it removes it. */
   @Put("/sensor-setting")
   public async setSensor(
@@ -221,36 +233,37 @@ export class DeviceController extends EllipsiesController<Device> {
     );
   }
 
+  /** `command` is empty when this device doesn't take sensors from here. */
   @Post("/sensor")
   public async addSensorToDevice(
-    @Body() body: { deviceId: string; identity: string },
+    @Body() body: { deviceId: string; identity: string; pin?: string },
     @Res() res: ExpressResponse,
-  ): Promise<{ device: Device; sensor: DeviceSensor }> {
-    return Device.addSensorToDevice(
-      body.deviceId,
-      body.identity,
-      res.locals.user?.uid,
-    );
+  ): Promise<{ device: Device; sensor: DeviceSensor; command: DeviceConfig | null }> {
+    return addSensor(body, res.locals.user?.uid);
   }
 
   @Put("/sensor")
   public async syncSensorWithDevice(
     @Body() body: { deviceId: string },
     @Res() res: ExpressResponse,
-  ): Promise<Device> {
-    return Device.syncSensorWithDevice(body.deviceId, res.locals.user?.uid);
+  ): Promise<Device & { command: DeviceConfig }> {
+    return askForSensors(body.deviceId, res.locals.user?.uid) as Promise<
+      Device & { command: DeviceConfig }
+    >;
   }
 
+  /** It stays on the list until the device confirms, unless `removed`. */
   @Delete("/sensor")
   public async removeSensorFromDevice(
-    @Body() body: { deviceId: string; sensorKey: string },
+    @Body() body: { deviceId: string; sensorKey: string; listOnly?: boolean },
     @Res() res: ExpressResponse,
-  ): Promise<{ device: Device; sensor: DeviceSensor }> {
-    return Device.removeSensorFromDevice(
-      body.deviceId,
-      body.sensorKey,
-      res.locals.user?.uid,
-    );
+  ): Promise<{
+    device: Device;
+    sensor: DeviceSensor;
+    command: DeviceConfig | null;
+    removed: boolean;
+  }> {
+    return removeSensor(body, res.locals.user?.uid);
   }
 
   @Get("/artifacts/:deviceId/:buildId")

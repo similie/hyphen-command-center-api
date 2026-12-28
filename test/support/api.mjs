@@ -77,3 +77,10 @@ export const reading = async (identity, content, topic = `Hy/Post/Reading/${iden
   await deviceMessage(topic, typeof content === "string" ? content : JSON.stringify({ device: identity, ...content }));
   await until("the message is stored", async () => (await count()) > before);
 };
+/** A device that was heard just now. Commands wait for one that is offline. */
+export const onlineDevice = async (values) => {
+  const device = await createDevice(values);
+  await deviceMessage(`Hy/Post/Heartbeat/${device.identity}`, JSON.stringify({ device: device.identity }));
+  await until("the device is online", async () => (await sql("select last_touched from device where id = $1", [device.id]))[0].last_touched);
+  return device;
+};
