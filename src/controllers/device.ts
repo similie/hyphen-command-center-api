@@ -32,6 +32,12 @@ import {
   type DayOfReadings,
   type LatestReading,
 } from "src/services/readings";
+import {
+  heardLastDay,
+  measuredLastDay,
+  type Measured,
+  type Replay,
+} from "src/services/replay";
 import { CheckedController } from "./checked";
 import { PlatformIOBuilder } from "src/services";
 import { DeviceContentItems } from "../models/types";
@@ -190,6 +196,18 @@ export class DeviceController extends EllipsiesController<Device> {
   @Get("/readings")
   public async readings(@Req() req: ExpressRequest): Promise<DayOfReadings> {
     return dayOfReadings(req.query);
+  }
+
+  /** How long every device was silent, at each half hour of the last day. */
+  @Get("/heard")
+  public async heard(): Promise<Replay<number>> {
+    return heardLastDay();
+  }
+
+  /** What one highlight was at each half hour of the last day. */
+  @Get("/measured")
+  public async measured(@Req() req: ExpressRequest): Promise<Replay<Measured>> {
+    return measuredLastDay(req.query.highlight);
   }
 
   /** How this device shows one of its sensors. Nothing in it removes it. */

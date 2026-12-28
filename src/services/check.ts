@@ -181,6 +181,9 @@ export const checkHighlight = async (values: Partial<Highlight>, ids?: string[])
   if ("show" in values && !HIGHLIGHT_DISPLAYS.includes(values.show!)) {
     refuse("Show it as a line, a bar or a number");
   }
+  if ("onMap" in values && typeof values.onMap !== "boolean") {
+    refuse("It is offered on the map or it isn't");
+  }
   if ("position" in values && !Number.isInteger(values.position)) {
     refuse("The place in the list must be a whole number");
   }

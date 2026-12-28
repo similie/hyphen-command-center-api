@@ -49,6 +49,8 @@ const tidy = { removeOnComplete: true, removeOnFail: 1 };
 
 const IDENTITY = "[^/]+";
 const OURS = new RegExp(`/Post/(Function|Variable)/(?!Result/)${IDENTITY}/|/Config/${IDENTITY}/Time$`);
+/** The same for a question to the database. */
+export const FROM_US = OURS.source;
 /** The broker also sends us what we sent ourselves. That isn't the device. */
 export const isFromUs = (topic: string) => OURS.test(topic);
 

@@ -38,7 +38,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const MOST = 5000;
 
 /** Messages about the device itself. Commands can also hold passwords. */
-const NOT_READINGS = [
+export const NOT_READINGS = [
   "%/Post/Function/%",
   "%/Post/Variable/%",
   "%/Post/Register%",
@@ -47,7 +47,7 @@ const NOT_READINGS = [
   "%/Get/Devices%",
 ];
 
-const parse = (payload: Buffer) => {
+export const parse = (payload: Buffer) => {
   try {
     const value = JSON.parse(payload.toString());
     return value && typeof value === "object" ? value : null;

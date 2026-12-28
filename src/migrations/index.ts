@@ -1,5 +1,9 @@
 import type { QueryRunner } from "@similie/ellipsies";
-import { addStartingCommands, addStartingHighlights } from "../services/starters";
+import {
+  addStartingCommands,
+  addStartingHighlights,
+  addStartingLayers,
+} from "../services/starters";
 
 /**
  * Every change to the tables needs a line here, even when it has nothing to
@@ -22,4 +26,5 @@ export const migrations: {
       );
     },
   },
+  { name: "2026-12 map layers", run: addStartingLayers },
 ];

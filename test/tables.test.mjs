@@ -75,6 +75,18 @@ test("an existing install gets the same tables as a new one, and keeps what is i
   assert.ok(highlights.every((h) => h.sources.every((s) => s.sensor === id)));
 });
 
+test("on an install that has highlights already, the ones we started with become map layers", async () => {
+  const { name, db } = await old(FILL);
+  assert.equal((await update(name)).code, 0);
+  // As it was before map layers: one changed since, and one of their own.
+  await db.query("alter table highlight drop column on_map");
+  await db.query("delete from schema_migration where name = '2026-12 map layers'");
+  await db.query("insert into highlight (name, sources, created_at, updated_at) values ('Level', '[]', now(), now())");
+  const again = await update(name);
+  assert.equal(again.code, 0, again.output);
+  assert.deepEqual((await db.query("select name from highlight where on_map order by name")).map((h) => h.name), ["Air temperature", "Rain"]);
+});
+
 test("the update can run twice, and never puts back what someone changed or deleted", async () => {
   const { name, db } = await old(FILL);
   assert.equal((await update(name)).code, 0);

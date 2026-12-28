@@ -24,6 +24,10 @@ export default class Highlight extends EllipsiesBaseModelUUID {
   @Column("integer", { name: "position", default: 0 })
   public position: number;
 
+  /** Offered on the map, estimated between the devices that measure it. */
+  @Column("boolean", { name: "on_map", default: false })
+  public onMap: boolean;
+
   @Column("jsonb", { name: "sources", default: () => "'[]'" })
   public sources: HighlightSource[];
 }

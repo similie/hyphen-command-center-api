@@ -149,6 +149,8 @@ const buildRules = () => {
     getDeviceSensors: VISITOR,
     latest: VISITOR,
     readings: VISITOR,
+    heard: VISITOR,
+    measured: VISITOR,
     setSensor: MANAGER,
     rebuildCertificate: MANAGER,
     updateTimezoneOnDevice: MANAGER,

@@ -89,6 +89,21 @@ export const addStartingHighlights = async (db: QueryRunner) => {
   }
 };
 
+/** Weather is much the same a little further on. A battery isn't. */
+export const addStartingLayers = async (db: QueryRunner) => {
+  const sensors: { id: string }[] = await db.query(
+    `SELECT "id" FROM "sensor" WHERE "identity" = 'all_weather'`,
+  );
+  for (const { id } of sensors) {
+    for (const key of ["t", "pre"]) {
+      await db.query(
+        `UPDATE "highlight" SET "on_map" = true WHERE "sources" @> $1::jsonb`,
+        [JSON.stringify([{ sensor: id, key }])],
+      );
+    }
+  }
+};
+
 type Described = {
   input?: CommandInput;
   description?: string;
