@@ -51,6 +51,7 @@ CertificateManager.init(new PretendCertificates());
 (PlatformIOBuilder as any).runBuildContainer = async (payload: any, res: any) => {
   note("built", { device: payload.device.identity, sshKey: payload.repository.sshKey, script: payload.profile.script });
   res.write("data: Build complete\n\n");
+  res.write("data: __BUILD_ID__:test-build\n\n");
 };
 
 const storage = RC.getMetadataArgsStorage();
