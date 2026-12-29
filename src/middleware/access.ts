@@ -214,12 +214,12 @@ const buildRules = () => {
   allow(FlowController, {
     ...reads(MANAGER),
     ...changesWhole(USER_MANAGER),
-    checkDraft: USER_MANAGER,
-    publish: USER_MANAGER,
+    ...give(MANAGER, "allLive", "live", "lost"),
+    ...give(USER_MANAGER, "checkDraft", "publish", "messages", "tryOut", "again", "drop", "countPast", "past", "stopPast"),
   });
   allow(FlowVersionController, reads(MANAGER));
   allow(FlowRunController, reads(MANAGER));
-  allow(FlowDeliveryController, { ...reads(MANAGER), again: USER_MANAGER });
+  allow(FlowDeliveryController, reads(MANAGER));
   allow(ConnectionController, {
     ...reads(MANAGER),
     ...changesWhole(USER_MANAGER),

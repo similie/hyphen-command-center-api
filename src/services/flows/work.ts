@@ -2,30 +2,24 @@ import { In, type EntityManager } from "@similie/ellipsies";
 import { type JobValue, QueueManager, RedisCache } from "@similie/hyphen-command-server-types";
 import {
   Connection,
-  Device,
-  DeviceProfile,
-  DeviceSensor,
-  DeviceSensorSetting,
+  type Device,
   FlowDelivery,
   FlowRun,
   FlowVersion,
-  Highlight,
-  Site,
 } from "../../models";
 import type { FlowDocument, FlowStart } from "../../models/types";
 import { isFromUs } from "../commands";
-import { mqttTopicMatch } from "../forwarder";
-import { isReading } from "../readings";
 import { soon } from "../redis-outage";
 import { runCode } from "./box";
 import { type Content, NotSent, sendThrough } from "./connect";
 import { mentioned } from "./document";
-import { alone, claim, db, forgetOld, holding, type Line, lookAt, lookEverywhere, queue, settle, workOn } from "./line";
-import { meaningOf } from "./meaning";
+import { deviceAround, meaningsIn, receivedAround } from "./known";
+import { alone, claim, db, forgetOld, holding, type Line, lookAt, lookEverywhere, pastIn, queue, settle, workOn } from "./line";
 import { problem } from "./problem";
-import { type Around, type Outcome, runFlow, type Tools } from "./run";
+import { type Outcome, runFlow, type Stuck, type Tools } from "./run";
 import { actionOf, serviceOf } from "./services";
 import { MOST_ITEMS } from "./steps";
+import { contentOf, isFor, sensorsOf, storedContent } from "./stored";
 
 /** Takes messages into flows, and brings what they send to where it goes. */
 
@@ -35,34 +29,8 @@ const DAY = 24 * 60 * 60 * SECOND;
 // ---------- a message comes in
 type Listening = { flow: string; version: string; start: FlowStart };
 
-const isFor = ({ from, topics }: FlowStart, device: Device, topic: string, sensors: string[]) => {
-  const right = topics.length
-    ? topics.some((pattern) => mqttTopicMatch(topic, pattern))
-    : // The device says that nobody should act on what it measures now.
-      isReading(topic) && !topic.includes("/Post/Maintain");
-  if (!right) return false;
-  switch (from.kind) {
-    case "everything":
-      return true;
-    case "site":
-      return !!device.site && device.site === from.id;
-    case "profile":
-      return !!device.profile && String(device.profile) === from.id;
-    case "device":
-      return device.id === from.id;
-    case "sensor":
-      return sensors.includes(from.id!);
-  }
-};
-const contentOf = (message: string): unknown => {
-  try {
-    return JSON.parse(message);
-  } catch {
-    return message;
-  }
-};
-
-export const takeMessage = async (device: Device, topic: string, message: string) => {
+/** `stored` is where the message is kept. */
+export const takeMessage = async (device: Device, topic: string, message: string, stored?: string) => {
   // The broker also sends us what we sent ourselves.
   if (isFromUs(topic)) return;
   const flows: Listening[] = await db().query(
@@ -72,7 +40,7 @@ export const takeMessage = async (device: Device, topic: string, message: string
   );
   if (!flows.length) return;
   const sensors = flows.some(({ start }) => start.from.kind === "sensor")
-    ? (await DeviceSensor.findBy({ device: device.id as string })).map(({ sensor }) => sensor as string)
+    ? await sensorsOf(device)
     : [];
   for (const { flow, version, start } of flows) {
     if (!isFor(start, device, topic, sensors)) continue;
@@ -84,54 +52,18 @@ export const takeMessage = async (device: Device, topic: string, message: string
       device: line,
       topic,
       receivedAt: new Date(),
+      stored,
       content: { message: contentOf(message) },
     }).save();
     lookAt({ table: "flow_run", flow, line });
   }
 };
 
-// ---------- what a run knows
-const deviceAround = async (id: string | null | undefined) => {
-  const device = id ? await Device.findOneBy({ id: id as any }) : null;
-  if (!device) return null;
-  const { identity, name, lat, lng } = device;
-  const [site, profile] = await Promise.all([
-    device.site ? Site.findOneBy({ id: device.site as any }) : null,
-    device.profile ? DeviceProfile.findOneBy({ id: device.profile as any }) : null,
-  ]);
-  return {
-    id,
-    identity,
-    name,
-    lat,
-    lng,
-    site: site && { id: site.id, name: site.name, timezone: site.timezone },
-    profile: profile && { id: profile.id, name: profile.name },
-  };
-};
-
-/** The highlights of the flow, as this device has them in the message it sent. */
-const meaningsIn = async (document: FlowDocument, device: Around["device"], message: unknown) => {
-  const ids = mentioned(document).highlights;
-  if (!ids.length || !device) return () => [];
-  const mine = { device: device.id as string };
-  const [highlights, sensors, settings] = await Promise.all([
-    Highlight.findBy({ id: In(ids) as any }),
-    DeviceSensor.find({ where: mine, order: { key: "ASC" } }),
-    DeviceSensorSetting.findBy(mine),
-  ]);
-  const known = {
-    profile: (device.profile as { id: string } | null)?.id,
-    sensors: sensors.map(({ key, sensor }) => ({ key, sensor: sensor as string })),
-    settings,
-  };
-  const all = new Map(highlights.map((one) => [one.id as string, meaningOf(one, known, message)]));
-  return (id: string) => all.get(id) ?? [];
-};
-
-const memoryKey = (flow: string, device: string | null | undefined, name: string) =>
-  `flow-memory:${flow}:${device ?? "all"}:${name}`;
+// ---------- what a flow remembers
+/** Past messages have their own, or a new message would be compared with an old one. */
+const memoryKey = (flow: string, line: string, name: string) => `flow-memory:${flow}:${line}:${name}`;
 const REMEMBERED_FOR = 90 * 24 * 60 * 60;
+const PAST_REMEMBERED_FOR = 7 * 24 * 60 * 60;
 
 // ---------- sending and asking
 const TRIES = 5;
@@ -141,7 +73,7 @@ const PAUSES = [10, 60, 5 * 60, 30 * 60, 2 * 60 * 60, 6 * 60 * 60, 12 * 60 * 60]
 const pauseAfter = (tries: number, asked = 0) => Math.max(PAUSES[Math.min(tries, PAUSES.length) - 1], asked);
 
 /** So many a second for all copies of Hyphen together, if the service has a limit. */
-const waitForTurn = async (connection: Connection, action: string) => {
+export const waitForTurn = async (connection: Connection, action: string) => {
   const most = actionOf(serviceOf(connection.service), action)?.limits?.perSecond;
   if (!most) return;
   const redis = await queue("flow-deliveries").client;
@@ -159,7 +91,7 @@ const triesOf = (connection: Connection, action: string) =>
   actionOf(serviceOf(connection.service), action)?.limits?.tries ?? TRIES;
 
 const toolsFor = (
-  { flow, device }: { flow: string; device?: string | null },
+  { flow, line }: { flow: string; line: string },
   connections: Connection[],
   meaning: Tools["meaning"],
 ): Tools => {
@@ -168,7 +100,7 @@ const toolsFor = (
     now: Date.now(),
     meaning,
     code: runCode,
-    recall: (name) => soon(RedisCache.get(memoryKey(flow, device, name))),
+    recall: (name) => soon(RedisCache.get(memoryKey(flow, line, name))),
     service: (id) => connectionOf(id)?.service,
     ask: async (id, action, content, asked) => {
       const connection = connectionOf(id)!;
@@ -207,15 +139,18 @@ const takeAlong = async (manager: EntityManager, run: FlowRun) => {
   );
 };
 
+/** Past messages wait beside the new ones, so nobody has to wait for them. */
+const lineFor = ({ line }: FlowRun, device: string | null | undefined) => pastIn(line) + (device ?? "all");
+
 /** Puts away what has to wait. Gives back when somebody has to look at it. */
 const park = async (
   manager: EntityManager,
   run: FlowRun,
-  from: Pick<FlowRun, "device" | "topic" | "receivedAt" | "origin">,
+  from: Pick<FlowRun, "device" | "topic" | "receivedAt" | "origin" | "stored">,
   { step, item, how, asked }: Outcome["parked"][number],
-  problems: Outcome["problems"],
+  { problems, stuck }: Outcome,
 ) => {
-  const line = ("line" in how && how.line === "flow" ? undefined : from.device) ?? "all";
+  const line = lineFor(run, "line" in how && how.line === "flow" ? undefined : from.device);
   const { flow, version } = run;
   const [{ now, last, count, first }] = await manager.query(
     `SELECT now() AS "now", "last"."at" AS "last", "open".*
@@ -233,7 +168,11 @@ const park = async (
   if (how.kind === "pace") {
     due = Math.max(+now, last ? +last + later : 0);
     if (due > +now && how.others === "drop") return undefined;
-    if (due > +now + DAY) return void problems.push(problem("behind", {}, step));
+    if (due > +now + DAY) {
+      problems.push(problem("behind", {}, step));
+      stuck.push({ step, item });
+      return undefined;
+    }
   }
   if (how.kind === "collect") {
     const full = count + 1 >= (how.count ?? MOST_ITEMS);
@@ -246,13 +185,36 @@ const park = async (
       );
     }
   }
-  const content = { message: item.message, found: item.found, ...(asked && { asked }) };
+  const { skip } = run.content;
+  const content = { message: item.message, found: item.found, ...(asked && { asked }), ...(skip && { skip }) };
   await manager.save(FlowRun.create({ ...from, flow, version, line, step, content, dueAt: new Date(due) }));
   return { line, after: due - +now };
 };
 
 /** `dueAt` was until when somebody had it. Now it says when it went by. */
 const finished = () => ({ finishedAt: new Date(), dueAt: new Date() });
+
+/** What the device sent. A past message is only read when it is its turn. */
+const messageOf = async ({ content, stored }: FlowRun) => {
+  if ("message" in content || !stored) return content.message;
+  const found = await storedContent(stored);
+  if (!found) throw new Error("The message isn't stored any more");
+  return found.content;
+};
+
+const MOST_STUCK = 100;
+const BIGGEST_STUCK = 1024 * 1024;
+/** Too many, and it starts over when somebody sends it again. */
+const keepStuck = (stuck: Stuck[], { content }: FlowRun): FlowRun["content"]["stuck"] => {
+  const kept = stuck.map(({ step, item }) => ({ step, message: item.message, found: item.found }));
+  const fits = kept.length > 0 && kept.length <= MOST_STUCK && JSON.stringify(kept).length <= BIGGEST_STUCK;
+  return fits ? kept : content.stuck;
+};
+const together = (one: Record<string, number>, other: Record<string, number>) => {
+  const all = { ...one };
+  for (const [wire, count] of Object.entries(other)) all[wire] = (all[wire] ?? 0) + count;
+  return all;
+};
 
 const workOnRun = async (run: FlowRun) => {
   const version = await FlowVersion.findOneByOrFail({ id: run.version as any });
@@ -261,41 +223,42 @@ const workOnRun = async (run: FlowRun) => {
   const others = collect ? await FlowRun.findBy({ joined: run.id as string }) : [];
   // Collected from several messages, so it isn't about one of them any more.
   const from = collect
-    ? { device: collect.settings.per === "flow" ? null : run.device, topic: null, receivedAt: null, origin: null }
-    : { device: run.device, topic: run.topic, receivedAt: run.receivedAt, origin: run.step ? run.origin : (run.id as string) };
+    ? { device: collect.settings.per === "flow" ? null : run.device, topic: null, receivedAt: null, origin: null, stored: null }
+    : { device: run.device, topic: run.topic, receivedAt: run.receivedAt, origin: run.step ? run.origin : (run.id as string), stored: run.stored };
   const cameAt = ({ receivedAt }: FlowRun) => receivedAt?.getTime() ?? 0;
   const inOrder = [run, ...others].sort((a, b) => cameAt(a) - cameAt(b) || Number(a.place) - Number(b.place));
   const item = collect
     ? { message: inOrder.map(({ content }) => content.message), found: {} }
-    : { message: run.content.message, found: run.content.found ?? {} };
+    : { message: await messageOf(run), found: run.content.found ?? {} };
 
   const device = await deviceAround(from.device);
-  const received = from.topic
-    ? { topic: from.topic, at: from.receivedAt?.toISOString(), maintenance: from.topic.includes("/Post/Maintain") }
-    : null;
+  const received = receivedAround(from.topic, from.receivedAt);
   const origin = !from.origin ? undefined : from.origin === run.id ? run : await FlowRun.findOneBy({ id: from.origin as any });
   const ids = mentioned(document).connections;
   const connections = ids.length ? await Connection.findBy({ id: In(ids) as any }) : [];
-  const meaning = await meaningsIn(document, device, origin?.content.message);
-  const tools = toolsFor({ flow: run.flow, device: from.device }, connections, meaning);
+  const first = origin ? await messageOf(origin) : from.stored && (await storedContent(from.stored))?.content;
+  const meaning = await meaningsIn(document, device, first);
+  const line = lineFor(run, from.device);
+  const tools = toolsFor({ flow: run.flow, line }, connections, meaning);
   const step = document.steps.find(({ id }) => id === run.step);
   const outcome = await runFlow(document, item, { device, received }, tools, {
     step: run.step ?? undefined,
     past: step ? step.kind !== "ask" : undefined,
     asked: run.content.asked,
+    skip: run.content.skip,
+    stuck: run.content.stuck?.map(({ step: id, message, found }) => ({ step: id, item: { message, found } })),
   });
 
   const next: Parameters<typeof lookAt>[] = [];
-  const line = from.device ?? "all";
   await db().transaction(async (manager) => {
     const parked = outcome.parked.map((one) => ({
       one,
-      lock: stepLock({ flow: run.flow, line: "line" in one.how && one.how.line === "flow" ? "all" : line }, one.step),
+      lock: stepLock({ flow: run.flow, line: "line" in one.how && one.how.line === "flow" ? lineFor(run, null) : line }, one.step),
     }));
     // Always in the same order, so that two never wait for each other.
     for (const lock of [...new Set(parked.map((one) => one.lock))].sort()) await alone(manager, lock);
     for (const { one } of parked) {
-      const put = await park(manager, run, from, one, outcome.problems);
+      const put = await park(manager, run, from, one, outcome);
       if (put) next.push([{ table: "flow_run", flow: run.flow, line: put.line }, put.after]);
     }
     for (const { step: id, connection, action, content } of outcome.sends) {
@@ -308,10 +271,13 @@ const workOnRun = async (run: FlowRun) => {
       await manager.update(FlowRun, { joined: run.id }, { state: "done", finishedAt: new Date() });
     }
     const { wires, problems } = outcome;
+    const failed = problems.some(({ warning }) => !warning);
+    const { stuck, ...content } = run.content;
     await settle(manager, "flow_run", run, {
-      state: problems.some(({ warning }) => !warning) ? "failed" : "done",
-      wires,
+      state: failed ? "failed" : "done",
+      wires: stuck ? together(run.wires, wires) : wires,
       problems,
+      ...(failed && { content: { ...content, stuck: keepStuck(outcome.stuck, run) } }),
       // The next one in the line has to know what this one remembers.
       ...(outcome.memory.size ? {} : finished()),
     });
@@ -320,7 +286,7 @@ const workOnRun = async (run: FlowRun) => {
     // After the rest is safe. The other way around, a message could count as
     // seen before without having been sent.
     for (const [name, value] of outcome.memory) {
-      await soon(RedisCache.set(memoryKey(run.flow, from.device, name), value, REMEMBERED_FOR));
+      await soon(RedisCache.set(memoryKey(run.flow, line, name), value, pastIn(line) ? PAST_REMEMBERED_FOR : REMEMBERED_FOR));
     }
     await FlowRun.update({ id: run.id }, finished());
   }
@@ -384,20 +350,6 @@ const nextDelivery = async (line: Line) => {
     }
   }
   return true;
-};
-
-/** Somebody saw that it didn't arrive, and wants it sent once more. */
-export const sendAgain = async (id: string) => {
-  const { affected } = await db()
-    .createQueryBuilder()
-    .update(FlowDelivery)
-    .set({ state: "waiting", tries: 0, dueAt: () => "now()", finishedAt: null })
-    .where(`"id" = :id AND "state" = 'failed'`, { id })
-    .execute();
-  if (!affected) return undefined;
-  const { flow, line, step } = await FlowDelivery.findOneByOrFail({ id: id as any });
-  lookAt({ table: "flow_delivery", flow, line, step });
-  return FlowDelivery.findOneByOrFail({ id: id as any });
 };
 
 // ---------- starting

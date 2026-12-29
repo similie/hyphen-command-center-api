@@ -27,7 +27,7 @@ const knownTo = async (document: FlowDocument): Promise<Known> => {
     highlights: meanings.map(({ id }) => id as string),
   };
 };
-const documentFrom = (value: unknown) => {
+export const documentFrom = (value: unknown) => {
   try {
     return readDocument(value);
   } catch (error) {

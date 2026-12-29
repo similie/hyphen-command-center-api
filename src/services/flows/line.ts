@@ -15,8 +15,16 @@ export const db = () => DataSourceRegistry.getInstance().dataSource;
 const TABLES = ["flow_run", "flow_delivery"] as const;
 export type Table = (typeof TABLES)[number];
 const modelOf = (table: Table) => (table === "flow_run" ? FlowRun : FlowDelivery);
-/** `step` only for deliveries: each destination has a line for each device. */
+/**
+ * One device, or "all". `step` only for deliveries: each destination has a line
+ * for each device. Messages of a past period have "past:…:" in front.
+ */
 export type Line = { table: Table; flow: string; line: string; step?: string };
+export const PAST = "past:";
+/** One message that somebody sent again, through a flow that was changed. */
+export const AGAIN = `${PAST}again-`;
+/** What is in front of a line of past messages, or nothing. */
+export const pastIn = (line: string) => /^past:[^:]+:/.exec(line)?.[0] ?? "";
 
 /** Everybody who asks for the same name waits for the others until the end of their transaction. */
 export const alone = (manager: EntityManager, name: string) =>
@@ -88,17 +96,27 @@ export const queue = (name: string) =>
 
 export const lookAt = ({ table, ...line }: Line, after = 0) => {
   queue(NAMES[table])
-    .add(NAMES[table], line, { delay: Math.max(0, after), removeOnComplete: true, removeOnFail: 100 })
+    .add(NAMES[table], line, {
+      delay: Math.max(0, after),
+      // New messages come first. Without a number it is before all that have one.
+      ...(pastIn(line.line) && { priority: 10 }),
+      removeOnComplete: true,
+      removeOnFail: 100,
+    })
     // Whoever looks everywhere finds it.
     .catch((error) => console.error("Could not call for work on a flow:", error.message));
 };
 
+/** So many past messages in a row, and then others get a turn. */
+const PAST_AT_ONCE = 20;
 /** Works off a line as long as there is something in it. */
 export const workOn = (table: Table, atOnce: number, work: (line: Line) => Promise<boolean>) =>
   QueueManager.get.worker(
     NAMES[table],
     async (job: JobValue) => {
-      while (await work({ table, ...job.data }));
+      const line: Line = { table, ...job.data };
+      const past = !!pastIn(line.line);
+      for (let done = 1; await work(line); done++) if (past && done >= PAST_AT_ONCE) return lookAt(line);
     },
     QueueManager.get.concurrentOpt(atOnce),
   );
@@ -120,16 +138,24 @@ export const lookEverywhere = async () => {
   }
 };
 
+export const historyDays = () => Number(process.env.FLOW_HISTORY_DAYS) || 7;
 /** What went well is of no use for long. What didn't, somebody may still want to send. */
 export const forgetOld = async () => {
-  const days = Number(process.env.FLOW_HISTORY_DAYS) || 7;
-  for (const table of TABLES) {
+  const days = historyDays();
+  // What didn't arrive needs the run it came from, and that one what it collected.
+  const needed = {
+    flow_delivery: "",
+    flow_run: `AND NOT EXISTS (SELECT 1 FROM "flow_delivery" "d" WHERE "d"."run" = "flow_run"."id" AND "d"."state" = 'failed')
+               AND NOT EXISTS (SELECT 1 FROM "flow_run" "r" WHERE "r"."id" = "flow_run"."joined" AND "r"."state" = 'failed' AND "r"."created_at" >= now() - make_interval(days => $2))`,
+  };
+  for (const table of ["flow_delivery", "flow_run"] as const) {
     for (let gone = 1; gone; ) {
       [, gone] = await db().query(
         `DELETE FROM "${table}" WHERE "id" IN (
            SELECT "id" FROM "${table}"
             WHERE "created_at" < now() - make_interval(days => $1)
               AND (("finished_at" IS NOT NULL AND "state" <> 'failed') OR "created_at" < now() - make_interval(days => $2))
+              ${needed[table]}
             LIMIT 5000)`,
         [days, Math.max(days, 30)],
       );

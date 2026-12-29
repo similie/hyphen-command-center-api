@@ -259,7 +259,7 @@ describe("looking up", () => {
   test("asks, and the next steps know the answer", async () => {
     const { out, asked } = await through([step("ask", ask), use], { a: "x" }, { answers: { notebook: { answer: { page: 7 } } } });
     assert.deepEqual(out, [{ a: "x", page: 7 }]);
-    assert.deepEqual(asked[0].content, { step: { line: "x" }, message: { a: "x" }, device: null, received: null });
+    assert.deepEqual(asked[0].content, { step: { line: "x" }, message: { a: "x" }, found: {}, device: null, received: null });
   });
   test("no answer: again later, then the way for failures, or a problem", async () => {
     const answers = { notebook: { reason: "away", again: 10 } };

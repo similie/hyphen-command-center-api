@@ -4,14 +4,17 @@ import {
   EllipsiesExtends,
   type ExpressResponse,
   Get,
-  NotFoundError,
   Param,
   Post,
   Put,
+  QueryParam,
   Res,
 } from "@similie/ellipsies";
 import { Connection, Flow, FlowDelivery, FlowRun, FlowVersion } from "../models";
-import type { FlowCheck, Service } from "../models/types";
+import type { FlowCheck, FlowLive, FlowLost, FlowSummary, FlowTrial, Service, StoredMessage } from "../models/types";
+import { type Again, again, drop } from "../services/flows/again";
+import { allLive, liveOf } from "../services/flows/live";
+import { lostOnes } from "../services/flows/lost";
 import {
   allowInside,
   checkConnection,
@@ -20,8 +23,9 @@ import {
   checkFlowDocument,
   publishFlow,
 } from "../services/flows/manage";
+import { countPast, sendPast, stopPast } from "../services/flows/past";
 import { allServices } from "../services/flows/services";
-import { sendAgain } from "../services/flows/work";
+import { messagesFor, tryFlow } from "../services/flows/try";
 import { CheckedController } from "./checked";
 
 @EllipsiesExtends("flows")
@@ -37,6 +41,58 @@ export class FlowController extends CheckedController<Flow> {
   @Post("/check")
   public async checkDraft(@Body() body: { document?: unknown }): Promise<FlowCheck> {
     return checkFlowDocument(body?.document);
+  }
+
+  /** Stored messages that a drawing would get, the newest first. */
+  @Post("/messages")
+  public async messages(@Body() body: unknown): Promise<StoredMessage[]> {
+    return messagesFor(body);
+  }
+  /** What every step makes of one message. Nothing is sent. */
+  @Post("/try")
+  public async tryOut(@Body() body: unknown): Promise<FlowTrial> {
+    return tryFlow(body);
+  }
+
+  /** The last 24 hours of every flow. */
+  @Get("/live")
+  public async allLive(): Promise<Record<string, FlowSummary>> {
+    return allLive();
+  }
+  @Get("/:id/live")
+  public async live(@Param("id") id: string, @QueryParam("hours") hours: string): Promise<FlowLive> {
+    return liveOf(id, hours);
+  }
+
+  /** What didn't arrive, or stopped at a step. The newest first. */
+  @Get("/lost")
+  public async lost(
+    @QueryParam("flow") flow: string,
+    @QueryParam("step") step: string,
+    @QueryParam("before") before: string,
+  ): Promise<{ lost: FlowLost[]; more: boolean }> {
+    return lostOnes({ flow, step, before });
+  }
+  @Post("/again")
+  public async again(@Body() body: unknown): Promise<Again> {
+    return again(body);
+  }
+  @Post("/drop")
+  public async drop(@Body() body: unknown): Promise<{ count: number }> {
+    return drop(body);
+  }
+
+  @Post("/:id/past/count")
+  public async countPast(@Param("id") id: string, @Body() body: unknown) {
+    return countPast(id, body);
+  }
+  @Post("/:id/past/stop")
+  public async stopPast(@Param("id") id: string, @Body() body: { past?: string }) {
+    return stopPast(id, body?.past);
+  }
+  @Post("/:id/past")
+  public async past(@Param("id") id: string, @Body() body: unknown) {
+    return sendPast(id, body);
   }
 
   /** `version` is for going back to an earlier one. */
@@ -69,13 +125,6 @@ export class FlowRunController extends EllipsiesController<FlowRun> {
 export class FlowDeliveryController extends EllipsiesController<FlowDelivery> {
   public constructor() {
     super(FlowDelivery);
-  }
-
-  @Post("/:id/again")
-  public async again(@Param("id") id: string): Promise<FlowDelivery> {
-    const delivery = await sendAgain(id);
-    if (!delivery) throw new NotFoundError("There is no such message, or it isn't on the list");
-    return delivery;
   }
 }
 

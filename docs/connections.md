@@ -57,8 +57,15 @@ message can lead a request, and what signs in with it, to another host.
 
 An answer of 5xx, 408, 425 or 429, or none at all, is tried again after 10 seconds, 1, 5 and 30
 minutes, and 2, 6 and 12 hours, as often as `tries` says. Each destination of a flow does that by
-itself. Any other refusal is final. What doesn't arrive in the end stays on a list, and can be sent again.
+itself. Any other refusal is final. What doesn't arrive in the end stays on a list, and can be sent again. It then goes on where it
+stopped, or through the changed flow when something before that step was changed.
 A message can arrive twice when the other side took it but its answer got lost.
+
+## Trying a flow
+
+A trial shows the request that an action would make, with `•••` for what signs in, and never sends it.
+An action that asks is only used when somebody says so. For a package with code it shows the values
+that the function would get.
 
 ## Addresses inside your own network
 

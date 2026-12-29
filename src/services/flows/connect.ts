@@ -1,6 +1,6 @@
 import fetch, { type RequestInit } from "node-fetch";
 import type { Connection } from "../../models";
-import type { Service, ServiceAction } from "../../models/types";
+import type { FlowRequest, Service, ServiceAction } from "../../models/types";
 import { MqttClientManager } from "../../mqtt";
 import { isObject } from "../objects";
 import { agentFor, Inside } from "./address";
@@ -20,6 +20,8 @@ export type Content = {
   /** What the step says, with the values of the message in it. */
   step: Record<string, unknown>;
   message: unknown;
+  /** Not for the service. With it, the same message can go through the step once more. */
+  found?: Record<string, unknown>;
   device: unknown;
   received: unknown;
 };
@@ -100,13 +102,12 @@ const secondsIn = (value: string | null) => {
   return seconds > 0 ? Math.min(seconds, 24 * 60 * 60) : undefined;
 };
 
-const sendRequest = async (
+const writeRequest = (
   connection: Connection,
   service: Service,
   action: ServiceAction,
   secrets: Record<string, string>,
   look: Look,
-  signal: AbortSignal,
 ) => {
   const { request } = action;
   const filled = (value: unknown) => fill(value, look);
@@ -127,10 +128,16 @@ const sendRequest = async (
   for (const [key, value] of Object.entries(signInHeaders(connection, secrets))) {
     headers[key.toLowerCase()] = value;
   }
+  return { url, method, headers, body };
+};
+
+const sendRequest = async (
+  { url, ...request }: ReturnType<typeof writeRequest>,
+  connection: Connection,
+  signal: AbortSignal,
+) => {
   const answer = await fetch(url, {
-    method,
-    headers,
-    body,
+    ...request,
     signal,
     redirect: "manual",
     agent: agentFor(url, connection.inside),
@@ -155,13 +162,17 @@ const sendRequest = async (
 };
 
 // ---------- the message broker
-const publish = async ({ publish }: ServiceAction, look: Look, signal: AbortSignal) => {
+const writeMessage = ({ publish }: ServiceAction, look: Look) => {
   const topic = fillAll(publish!.topic, look, (value) => value);
   const reason = checkTopic(topic);
   if (reason) throw reason;
   const message = fill(publish!.message, look);
   const text = typeof message === "string" ? message : JSON.stringify(message ?? null);
   if (Buffer.byteLength(text) > LONGEST_MESSAGE) throw new NotSent("The message is too big for MQTT", false);
+  return { topic, text };
+};
+
+const publish = async ({ topic, text }: ReturnType<typeof writeMessage>, signal: AbortSignal) => {
   const client = MqttClientManager.getClient();
   // It would leave later by itself, and once more with the next try.
   if (!client || client.connected === false) throw new NotSent("The message broker is away", true);
@@ -172,26 +183,48 @@ const publish = async ({ publish }: ServiceAction, look: Look, signal: AbortSign
 };
 
 // ---------- all of them
+const HIDDEN = "•••";
 const hide = (text: string, secrets: string[]) =>
-  secrets.reduce((all, secret) => (secret.length > 3 ? all.replaceAll(secret, "•••") : all), text);
+  secrets.reduce((all, secret) => (secret.length > 3 ? all.replaceAll(secret, HIDDEN) : all), text);
 
-/** Gives the answer, or throws `NotSent`. */
-export const sendThrough = async (connection: Connection, actionName: string, content: Content): Promise<unknown> => {
+const find = (connection: Connection, actionName: string, { step, message, device, received }: Content) => {
   const service = serviceOf(connection.service);
   const action = actionOf(service, actionName);
   if (!service || !action) {
     throw new NotSent(`This Hyphen doesn't know "${connection.service}" with "${actionName}"`, false);
   }
-  const all = { ...content, connection: connection.values };
+  const all = { step, message, device, received, connection: connection.values };
   const look: Look = (path) => read(all, path);
+  return { service, action, all, look };
+};
+
+/** What would be sent, for people to look at. It never reads what signs in. */
+export const preview = (connection: Connection, actionName: string, content: Content): FlowRequest => {
+  const { service, action, look } = find(connection, actionName, content);
+  if (action.publish) {
+    const { topic, text } = writeMessage(action, look);
+    return { kind: "publish", topic, message: text };
+  }
+  if (!action.request) return { kind: "package", values: content.step };
+  const hidden = Object.fromEntries(Object.keys(connection.secrets).map((name) => [name, HIDDEN]));
+  const { url, method, headers, body } = writeRequest(connection, service, action, hidden, look);
+  if (connection.signIn === "basic") headers.authorization = `Basic ${HIDDEN}`;
+  return { kind: "request", method, url: url.href, headers, ...(body !== undefined && { body: String(body) }) };
+};
+
+/** Gives the answer, or throws `NotSent`. */
+export const sendThrough = async (connection: Connection, actionName: string, content: Content): Promise<unknown> => {
+  const { service, action, all, look } = find(connection, actionName, content);
   const seconds = action.limits?.seconds ?? SECONDS;
   const signal = AbortSignal.timeout(seconds * 1000);
   let secrets: Record<string, string> = {};
   try {
     secrets = connection.readSecrets();
-    if (action.request) return await sendRequest(connection, service, action, secrets, look, signal);
-    if (action.publish) return await publish(action, look, signal);
-    return await workOf(service)[action.name]({ ...content, connection: connection.values, secrets, signal });
+    if (action.request) {
+      return await sendRequest(writeRequest(connection, service, action, secrets, look), connection, signal);
+    }
+    if (action.publish) return await publish(writeMessage(action, look), signal);
+    return await workOf(service)[action.name]({ ...all, secrets, signal });
   } catch (error) {
     const { message, again, after } = error as NotSent;
     const reason = signal.aborted

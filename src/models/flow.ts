@@ -82,6 +82,9 @@ abstract class Queued extends EllipsiesBaseModelUUID {
 @Index("flow_run_open", ["flow", "line", "place"], { where: `"finished_at" IS NULL` })
 @Index("flow_run_step", ["flow", "step", "line", "place"], { where: `"step" IS NOT NULL` })
 @Index("flow_run_time", ["flow", "createdAt"])
+@Index("flow_run_stored", ["flow", "stored"], { where: `"stored" IS NOT NULL` })
+@Index("flow_run_joined", ["joined"], { where: `"joined" IS NOT NULL` })
+@Index("flow_run_failed", ["flow", "createdAt"], { where: `"state" = 'failed'` })
 export class FlowRun extends Queued {
   @ForeignKey("Flow", { onDelete: "CASCADE", name: "flow_run_flow" })
   @Column("uuid", { name: "flow" })
@@ -96,13 +99,22 @@ export class FlowRun extends Queued {
   @Column("timestamp with time zone", { name: "received_at", nullable: true })
   public receivedAt?: Date | null;
 
+  /** The message in "device_streams" that it is about. Nothing when it is about several. */
+  @Column("uuid", { name: "stored", nullable: true })
+  public stored?: string | null;
+
   /** Text, because a jsonb column changes the order of the fields. */
   @Column("simple-json", { name: "content" })
   public content: {
-    message: unknown;
+    /** Not there for a past message, which is read where it is stored. */
+    message?: unknown;
     found?: Record<string, unknown>;
     /** How often a step asked another system already. */
     asked?: number;
+    /** Steps that send, but not this one. */
+    skip?: string[];
+    /** Where it stopped, and with what. From there it goes on when somebody sends it again. */
+    stuck?: { step: string; message: unknown; found: Record<string, unknown> }[];
   };
 
   /** Where it waits. Nothing for a message that just came in. */
@@ -132,6 +144,7 @@ export class FlowRun extends Queued {
 @Entity("flow_delivery", { schema: "public" })
 @Index("flow_delivery_open", ["flow", "step", "line", "place"], { where: `"finished_at" IS NULL` })
 @Index("flow_delivery_state", ["flow", "state", "createdAt"])
+@Index("flow_delivery_run", ["run"])
 export class FlowDelivery extends Queued {
   @ForeignKey("Flow", { onDelete: "CASCADE", name: "flow_delivery_flow" })
   @Column("uuid", { name: "flow" })
@@ -154,6 +167,8 @@ export class FlowDelivery extends Queued {
   public content: {
     step: Record<string, unknown>;
     message: unknown;
+    /** What the steps before it found, for when it goes through the step once more. */
+    found?: Record<string, unknown>;
     device: unknown;
     received: unknown;
   };

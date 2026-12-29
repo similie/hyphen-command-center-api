@@ -55,8 +55,82 @@ export type FlowProblem = {
 };
 export type FlowCheck = { problems: FlowProblem[]; warnings: FlowProblem[] };
 
-export type FlowRunState = "waiting" | "working" | "done" | "failed";
-export type FlowDeliveryState = "waiting" | "working" | "delivered" | "failed";
+/** Failed ones are on a list, until somebody sends them again or takes them off: dropped. */
+export type FlowRunState = "waiting" | "working" | "done" | "failed" | "dropped";
+export type FlowDeliveryState = "waiting" | "working" | "delivered" | "failed" | "dropped";
+
+// ---------- trying a drawing, and watching what runs
+
+/** A message as a device sent it, from the ones that Hyphen keeps. */
+export type StoredMessage = {
+  id: string;
+  device: { id: string; name: string | null; identity: string };
+  topic: string;
+  receivedAt: Date;
+  content: unknown;
+};
+
+type FlowItem = { message: unknown; found: Record<string, unknown> };
+/** What a step would send. What signs in is hidden. */
+export type FlowRequest =
+  | { kind: "request"; method: string; url: string; headers: Record<string, string>; body?: string }
+  | { kind: "publish"; topic: string; message: string }
+  | { kind: "package"; values: Record<string, unknown> };
+/** One message at one step. Without `came`, it was too much to show. */
+export type FlowVisit = {
+  came?: FlowItem;
+  went?: (FlowItem & { out?: string })[];
+  sends?: FlowRequest;
+  /** It would wait here, and the trial goes on at once. */
+  waits?: { kind: "wait" | "pace" | "collect"; seconds: number };
+  /** It would ask another system. A trial only does that when somebody says so. */
+  asks?: FlowRequest;
+  problems: (FlowProblem & { warning?: boolean })[];
+};
+export type FlowTrial = {
+  /** Whether a message like this comes into the flow at all. */
+  taken: boolean;
+  wires: Record<string, number>;
+  /** `count` is how many messages came to the step, and `visits` has the first ones. */
+  steps: Record<string, { count: number; visits: FlowVisit[] }>;
+};
+
+export type FlowLive = {
+  hours: number;
+  /** In these hours. */
+  wires: Record<string, number>;
+  came: number;
+  steps: Record<string, FlowLiveStep>;
+  past: { id: string; startedAt: Date; total: number; open: number; stopped: number }[];
+};
+export type FlowLiveStep = {
+  /** In these hours. */
+  sent: number;
+  /** On the list of what didn't arrive, however old. */
+  failed: number;
+  /** Tried without success, and tried again soon. */
+  trying: number;
+  /** Waits in a step that waits. */
+  held: number;
+  problem?: FlowProblem;
+};
+/** For the list of flows: the last 24 hours, and what is on the list now. */
+export type FlowSummary = { came: number; sent: number; failed: number; trying: number };
+
+/** Something that didn't arrive, or stopped at a step. */
+export type FlowLost = {
+  kind: "delivery" | "run";
+  id: string;
+  flow: { id: string; name: string; enabled: boolean };
+  step: Pick<FlowStep, "id" | "kind" | "title"> | null;
+  connection?: string;
+  device: StoredMessage["device"] | null;
+  topic: string | null;
+  receivedAt: Date | null;
+  at: Date;
+  tries: number;
+  problem: FlowProblem;
+};
 
 // ---------- connections
 

@@ -199,12 +199,13 @@ export class DeviceShadowManager {
   private applyStream(
     topic: string,
     message: Buffer<ArrayBufferLike> | string,
-    device?: Device | null,
+    device: Device | null | undefined,
+    id: string,
   ) {
     if (!device) {
       return;
     }
-    DeviceStream.logStream(device.identity, topic, message, !isFromUs(topic))
+    DeviceStream.logStream(device.identity, topic, message, !isFromUs(topic), id)
       .then(() => {
         console.log(
           `Logged stream for device ${device?.identity} on topic ${topic}`,
@@ -574,7 +575,8 @@ export class DeviceShadowManager {
     }
     message = await withoutSecretValue(topic, message.toString());
     const device = await this.pullDevice(messageStr, topic);
-    await this.applyStream(topic, message, device);
+    const stored = generateUniqueUUID();
+    await this.applyStream(topic, message, device, stored);
     const send = {
       topic,
       message,
@@ -589,7 +591,7 @@ export class DeviceShadowManager {
         { ...send, message: message.toString() },
         { removeOnComplete: true, removeOnFail: 500 },
       );
-      await takeMessage(device, topic, message.toString()).catch((error) =>
+      await takeMessage(device, topic, message.toString(), stored).catch((error) =>
         console.error("A message did not get into the flows:", error.message),
       );
       await this.processForwarder(device, send);

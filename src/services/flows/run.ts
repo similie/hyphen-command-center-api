@@ -6,8 +6,8 @@ import { START } from "./document";
 import type { Meaning } from "./meaning";
 import { problem, Stop } from "./problem";
 import { actionOf, serviceOf } from "./services";
-import { fillAction, type Item, type Parked, type Settings, STEPS } from "./steps";
-import { type Look, read, references } from "./values";
+import { fillAction, type Item, type Parked, type Settings, STEPS, type Way } from "./steps";
+import { type Look, read } from "./values";
 
 /**
  * Takes one message through a drawing. It changes nothing by itself: it gives
@@ -26,11 +26,27 @@ export type Tools = {
   code(text: string, input: CodeInput): Promise<{ back: unknown; said: string[] }>;
   service(connection: string): string | undefined;
   /** `asked` is how often this step asked before. */
-  ask(connection: string, action: string, content: Content, asked: number): Promise<{ answer: unknown } | { reason: string; again?: number }>;
+  ask(connection: string, action: string, content: Content, asked: number, step: string): Promise<{ answer: unknown } | { reason: string; again?: number }>;
+  /** For a trial: why a step can't do anything yet, and what happens at each step. */
+  unfinished?(step: string): FlowProblem[];
+  watch?(visit: Visit): void;
+};
+export type Visit = {
+  step: FlowStep;
+  item: Item;
+  ways: Way[];
+  sends: Sent[];
+  parked: Outcome["parked"];
+  problems: Outcome["problems"];
 };
 
-/** Without `step` at the start. `past`: the step is done, it goes on behind it. */
-export type Entry = { step?: string; past?: boolean; asked?: number };
+/** `past`: the step is done, it goes on behind it. */
+export type Stuck = { step: string; item: Item; past?: boolean };
+/**
+ * Without `step` at the start. With `stuck` it goes on at these steps instead.
+ * `skip` has steps that get nothing.
+ */
+export type Entry = { step?: string; past?: boolean; asked?: number; skip?: string[]; stuck?: Stuck[] };
 
 export type Sent = { step: string; connection: string; action: string; content: Content };
 export type Outcome = {
@@ -39,6 +55,8 @@ export type Outcome = {
   sends: Sent[];
   parked: { step: string; item: Item; how: Parked; asked: number }[];
   memory: Map<string, unknown>;
+  /** The messages that a step could do nothing with. */
+  stuck: Stuck[];
   problems: (FlowProblem & { warning?: boolean })[];
 };
 
@@ -46,21 +64,14 @@ export const MOST_MOVES = 10_000;
 export const wireName = (from: string, out: string | undefined, to: string) =>
   `${from}${out ? `:${out}` : ""}>${to}`;
 
-const usesMessage = (service: string | undefined, name: string) => {
-  const action = actionOf(serviceOf(service), name);
-  // A package gets all of it, because nobody knows what it uses.
-  if (!action?.request && !action?.publish) return true;
-  return references([action.request, action.publish]).some((reference) => /^message\b/.test(reference));
-};
-
 export const runFlow = async (
   { steps, wires }: FlowDocument,
   first: Item,
   around: Around,
   tools: Tools,
-  { step: at = START, past = at === START, asked = 0 }: Entry = {},
+  { step: at = START, past = at === START, asked = 0, skip = [], stuck }: Entry = {},
 ): Promise<Outcome> => {
-  const outcome: Outcome = { wires: {}, sends: [], parked: [], memory: new Map(), problems: [] };
+  const outcome: Outcome = { wires: {}, sends: [], parked: [], memory: new Map(), stuck: [], problems: [] };
   const byId = new Map(steps.map((step) => [step.id, step]));
   const line: { step: FlowStep; item: Item; asked: number }[] = [];
   let moves = 0;
@@ -68,7 +79,7 @@ export const runFlow = async (
   const goOn = (from: string, out: string | undefined, item: Item) => {
     for (const wire of wires) {
       const next = byId.get(wire.to);
-      if (wire.from !== from || (wire.out ?? "") !== (out ?? "") || !next) continue;
+      if (wire.from !== from || (wire.out ?? "") !== (out ?? "") || !next || skip.includes(next.id)) continue;
       const name = wireName(from, out, wire.to);
       outcome.wires[name] = (outcome.wires[name] ?? 0) + 1;
       line.push({ step: next, item, asked: 0 });
@@ -89,7 +100,8 @@ export const runFlow = async (
       if (!found) throw new Stop("gone");
       const content: Content = {
         step: fillAction(found, isObject(values) ? values : {}, look),
-        message: usesMessage(service, action) ? item.message : undefined,
+        message: item.message,
+        found: item.found,
         ...around,
       };
       return { connection, action, content } as Omit<Sent, "step">;
@@ -110,27 +122,46 @@ export const runFlow = async (
       code: async (text, { message, found }) => (await tools.code(text, { message, found, ...around })).back,
       ask: (settings) => {
         const { connection, action, content } = order(settings);
-        return tools.ask(connection, action, content, askedBefore);
+        return tools.ask(connection, action, content, askedBefore, step.id);
       },
       send: (settings) => outcome.sends.push({ step: step.id, ...order(settings) }),
       park: (how) => outcome.parked.push({ step: step.id, item, how, asked: how.kind === "again" ? askedBefore + 1 : 0 }),
     });
     for (const { out, item: next } of ways) goOn(step.id, out, next);
+    return ways;
   };
 
   const begin = byId.get(at);
-  if (past) goOn(at, undefined, first);
+  if (stuck) {
+    for (const { step, item, past: done } of stuck) {
+      if (done) goOn(step, undefined, item);
+      else if (byId.has(step)) line.push({ step: byId.get(step)!, item, asked: 0 });
+    }
+  } else if (past) goOn(at, undefined, first);
   else if (begin) line.push({ step: begin, item: first, asked });
   for (let next = line.shift(); next; next = line.shift()) {
-    const { step } = next;
+    const { step, item } = next;
+    const before = { sends: outcome.sends.length, parked: outcome.parked.length, problems: outcome.problems.length };
+    let ways: Way[] = [];
+    const unfinished = tools.unfinished?.(step.id) ?? [];
+    outcome.problems.push(...unfinished);
     try {
       if (++moves > MOST_MOVES) throw new Stop("too_many", { most: MOST_MOVES });
-      await visit(step, next.item, next.asked);
+      if (!unfinished.length) ways = await visit(step, item, next.asked);
     } catch (error) {
       if (!(error instanceof Stop)) throw error;
       outcome.problems.push(problem(error.code, error.values, step.id));
+      outcome.stuck.push({ step: step.id, item });
       if (error.code === "too_many" && moves > MOST_MOVES) break;
     }
+    tools.watch?.({
+      step,
+      item,
+      ways,
+      sends: outcome.sends.slice(before.sends),
+      parked: outcome.parked.slice(before.parked),
+      problems: outcome.problems.slice(before.problems),
+    });
   }
   return outcome;
 };

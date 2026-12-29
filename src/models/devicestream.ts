@@ -59,12 +59,14 @@ export default class DeviceStreams extends EllipsiesBaseModelUUID {
     payload: string | Buffer,
     /** False for a message to the device, which says nothing about it. */
     fromDevice = true,
+    id?: string,
   ) {
     if (fromDevice) {
       const agent = new QueryAgent<Device>(Device, { where: { identity } });
       await agent.updateByQuery({ lastTouched: new Date() });
     }
     const stream = new DeviceStreams();
+    if (id) stream.id = id as DeviceStreams["id"];
     stream.device = identity;
     stream.topic = topic;
     stream.payload = Buffer.from(payload); // payload could already be a Buffer

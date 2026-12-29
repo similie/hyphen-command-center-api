@@ -18,10 +18,10 @@ import fetch, { RequestInit } from "node-fetch";
 import { UUID, SimilieQuery } from "@similie/hyphen-command-server-types";
 import { reachesDevices } from "./commands";
 
-export function mqttTopicMatch(topic: string, pattern: string) {
-  // supports + and # per MQTT rules
+/** The rule for a topic with + and #, as MQTT has them. The database understands it too. */
+export function topicRule(pattern: string) {
   const esc = (s: string) => s.replace(/([$^\\.?*+()[\]{}|])/g, "\\$1");
-  const re =
+  return (
     "^" +
     pattern
       .split("/")
@@ -31,8 +31,11 @@ export function mqttTopicMatch(topic: string, pattern: string) {
         return esc(seg);
       })
       .join("/") +
-    "$";
-  return new RegExp(re).test(topic);
+    "$"
+  );
+}
+export function mqttTopicMatch(topic: string, pattern: string) {
+  return new RegExp(topicRule(pattern)).test(topic);
 }
 
 /** The database gives them in any order. A template says which comes first. */
