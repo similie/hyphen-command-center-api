@@ -43,7 +43,7 @@ export const readDocument = (value: unknown): FlowDocument => {
   if (!isObject(value)) return refuse("The flow is missing");
   if (value.format !== 1) refuse("This flow is from another version of Hyphen");
   if (JSON.stringify(value).length > LONGEST) refuse("The flow is too big");
-  // A jsonb column can't hold one.
+  // The database can't look into a drawing that holds one.
   if (/\\u0000/.test(JSON.stringify(value))) refuse("The flow holds a character that can't be saved");
   const { start, steps, wires, layout } = value;
   const from = isObject(start) ? start.from : undefined;

@@ -95,7 +95,7 @@ export const checkNoFlowsFrom = async (kind: "site" | "profile" | "sensor", ids:
 };
 export const checkConnectionUnused = async (ids: string[]) => {
   const uses = (document: string) =>
-    `EXISTS (SELECT 1 FROM jsonb_array_elements(${document}->'steps') "s" WHERE "s"->'settings'->>'connection' = ?)`;
+    `EXISTS (SELECT 1 FROM json_array_elements(${document}->'steps') "s" WHERE "s"->'settings'->>'connection' = ?)`;
   const [first] = await flowsWith(`${uses(`"f"."draft"`)} OR ${uses(`"v"."document"`)}`, ids);
   if (first) conflict(`The flow "${first.name}" uses this connection. Change it first.`);
 };

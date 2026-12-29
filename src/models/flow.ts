@@ -26,7 +26,8 @@ export class Flow extends EllipsiesBaseModelUUID {
   @Column("boolean", { name: "enabled", default: true })
   public enabled: boolean;
 
-  @Column("jsonb", { name: "draft" })
+  /** Not jsonb, which changes the order of the fields that somebody wrote. */
+  @Column("json", { name: "draft" })
   public draft: FlowDocument;
 
   /** The version that runs. Nothing before it is published once. */
@@ -45,7 +46,7 @@ export class FlowVersion extends EllipsiesBaseModelUUID {
   @Column("integer", { name: "number" })
   public number: number;
 
-  @Column("jsonb", { name: "document" })
+  @Column("json", { name: "document" })
   public document: FlowDocument;
 
   @Column("varchar", { name: "published_by", nullable: true })

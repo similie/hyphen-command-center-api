@@ -140,7 +140,7 @@ describe("a flow", () => {
     assert.ok(first.json.version, first.text);
     await call("PUT", `flows/${made.json.id}`, { as: USER_MANAGER, body: { draft: drawing([step("wait", { seconds: 1 }), target]) } });
     const second = await call("POST", `flows/${made.json.id}/publish`, { as: USER_MANAGER, body: {} });
-    const versions = await sql("select id, number, published_by, jsonb_array_length(document->'steps') as steps from flow_version where flow = $1 order by number", [made.json.id]);
+    const versions = await sql("select id, number, published_by, json_array_length(document->'steps') as steps from flow_version where flow = $1 order by number", [made.json.id]);
     assert.deepEqual(versions.map(({ id: _, ...rest }) => rest), [{ number: 1, published_by: "Role 4", steps: 1 }, { number: 2, published_by: "Role 4", steps: 2 }]);
     assert.equal(second.json.version, versions[1].id);
 
@@ -148,6 +148,15 @@ describe("a flow", () => {
     assert.deepEqual([back.json.version, back.json.draft.steps.length], [versions[0].id, 2], "the draft stays");
     assert.equal((await call("POST", `flows/${made.json.id}/publish`, { as: USER_MANAGER, body: { version: randomUUID() } })).status, 400);
     assert.equal((await call("POST", `flows/${randomUUID()}/publish`, { as: USER_MANAGER, body: {} })).status, 404);
+  });
+  test("keeps the fields of a body in the order somebody wrote them", async () => {
+    const body = { zone: 1, a: "{{ message.t }}", station: { z: 1, b: 2 }, id: 3 };
+    const { id } = await make("flows", { name: "order", draft: drawing([sending(await web(), { body })]) }, USER_MANAGER);
+    const { json: flow } = await call("POST", `flows/${id}/publish`, { as: USER_MANAGER, body: {} });
+    const read = async (path) => (await call("GET", path, { as: MANAGER })).json;
+    for (const document of [(await read(`flows/${id}`)).draft, (await read(`flowversions/${flow.version}`)).document]) {
+      assert.equal(JSON.stringify(document.steps[0].settings.values.body), JSON.stringify(body));
+    }
   });
   test("two people who publish at once get two versions", async () => {
     const { id } = (await save({ name: "x", draft: drawing([sending(await web())]) })).json;
