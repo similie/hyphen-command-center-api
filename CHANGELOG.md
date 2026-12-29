@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## 2.0.0 (not released yet)
+
+Goes together with Command Center 2.0.0. **Before you start it:** make a backup of the database and
+run `npm run migrate`, see "Updating an existing install" in the README.
+
+### Changed for people who use the API
+
+* One table says which role may use which route, `src/middleware/access.ts`
+* The API needs `JWT_CLIENT_SECRET` to start, with the same value as in Command Center
+* Pages in a browser call the API through Command Center. List other web addresses in `ALLOWED_ORIGINS`
+* The API no longer changes the tables of a database that is in use by itself
+
+### Features
+
+* Sites, the sensor library, sensors per pin, and settings per device
+* Highlights: you say which values matter and where they come from, for any device
+* Commands and values asked from a device are kept with their outcome
+* Device problems, from when they start until they end, and one email for what starts together
+* The last 24 hours of the fleet in half hours
+* Forwarders for one device, a site or a sensor, and templates with steps in a fixed order
+* Visits to devices, and a pairing key per device for the phone app
+* Works on when Redis restarts
+* Counts the messages of four weeks without reading all of them, and has an index for heartbeats
+
+### Removed
+
+* The packages `class-validator`, `crypto-js`, `fs-extra`, `ioredis`, `redlock` and `typedoc`, which nothing used
+
 ## [1.2.0](https://github.com/similie/hyphen-command-center-api/compare/v1.1.0...v1.2.0) (2026-01-03)
 
 

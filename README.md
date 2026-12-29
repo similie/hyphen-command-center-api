@@ -47,7 +47,7 @@ This API is designed to integrate directly with:
                    │ • Device Registry        │
                    │ • MQTT Integration       │
                    │ • Job Queue (BullMQ)     │
-                   │ • Webhooks / Streams     │
+                   │ • Forwarders / Streams   │
                    └──────────┬───────────────┘
                               │
                               ▼
@@ -77,76 +77,65 @@ flowchart TD
 
 ## ⚡ Features
 
-- **Device Management:** Register, monitor, and control Hyphen-compatible devices
-- **MQTT Integration:** Dynamic subscriptions with leader election via Redis
-- **Job Queueing:** Asynchronous background processing with BullMQ
-- **Database Migrations:** Fully managed with Drizzle ORM and TimescaleDB
-- **Streaming API:** Real-time server-sent events for build and telemetry
-- **Docker Builds:** On-demand PlatformIO firmware builds via Docker socket
-- **Secure Auth:** Role-based access using JWT and bcrypt
-- **Extensible:** Modular service runners and seeding system
+- **Devices:** register them, read what they send, ask for a value or give them a command. Every command is kept with its outcome: answered, refused or no answer
+- **Sites, sensors and highlights:** where devices are, what is connected to which pin, and which values matter to you. You decide what a value means; nothing is tied to one make of device
+- **Problems:** a device that is silent, low on battery or losing its signal, from when it starts until it ends. Hyphen looks at the health of devices, not at what they measure
+- **Firmware:** builds in a Docker container of their own, for an update over the air or over USB
+- **Forwarders:** send what devices measure to other services, for one device, a site or a sensor
+- **Visits:** what somebody checked and changed next to a device, from the phone app
+- **MQTT:** several copies of the API can run side by side. One of them listens at a time, and another takes over when it stops
+- **Access:** one table says which role may use which route (`src/middleware/access.ts`)
+- **Modules:** add your own service with a package, see `@similie/hyphen-command-server-types`
 
 ---
 
 ## 🧰 Prerequisites
 
-Before running the API, ensure the following are installed:
-
-- [Node.js 20+](https://nodejs.org)
-- [pnpm](https://pnpm.io)
-- [Docker](https://www.docker.com/)
+- [Node.js 24](https://nodejs.org) and [pnpm](https://pnpm.io)
+- [Docker](https://www.docker.com/), for firmware builds
 - [PostgreSQL 16+ / TimescaleDB](https://www.timescale.com/)
-- [Redis 7+](https://redis.io)
+- [Redis 7+](https://redis.io), the same one Command Center uses
+- AWS IoT Core, for the connection to devices and their certificates
 
-Environment variables are defined in `.env`:
+## 🚀 Run it
 
 ```bash
-# Database
-DATABASE_URL=postgresql://postgres:postgres@db:5432/hyphen
-
-# Make sure you have your MQTT Broker
-MQTT_HOST=a123456.iot.ap-southeast-1.amazonaws.com
-MQTT_PORT=8883
-
-# set your AWS Credentials
-AWS_ACCESS_KEY_ID=
-AWS_SECRET_ACCESS_KEY=
-
-# Redis
-REDIS_URL=redis://redis:6379
-
-# Clone the repository
 git clone https://github.com/similie/hyphen-command-center-api.git
 cd hyphen-command-center-api
-
-# Install dependencies
 pnpm install
-
-# Run in development
+cp env.example .env   # then fill it in
 pnpm dev
-
-DB_HOST=localhost
-DB_USER=postgres
-DB_PASSWORD=postgres
-DB_PORT=5432
-DB_DATABASE=hyphen_api # this database is not share with Hyphen Command Center UI
-MQTT_IOT_ENDPOINT=a123456.iot.us-east-1.amazonaws.com
-MQTT_IOT_PORT=8883
-SYSTEM_IDENTITY_NAME=CommandCenter # this is the default. The name of the command center app on MQTT
-AWS_REGION=
-AWS_ACCESS_KEY_ID=
-AWS_SECRET_ACCESS_KEY=
-MQTT_SUBSCRIPTIONS="Hy/#" # this is the base MQTT topic for listing to payloads. Similie using "Hy/# in production"
-JWT_CLIENT_SECRET= # openssl rand -hex 32. The API does not start without it. This MUST match the UI frontend secret key. The JWT coming from your UI must be decoded by the API
-ENV_SECRET_KEY= # openssl rand -hex 16, exactly 32 characters. We encrypt values in the database. This is a secret key for that encryption
-REDIS_CONFIG_URL=redis://localhost:6379/1 # this needs to be the same redis URL and DB as the UI.
-COMMAND_ANSWER_SECONDS=60 # optional. How long a device has to answer a command before it counts as "no answer"
-ALLOWED_ORIGINS= # optional. Other web addresses that may use this API, separated by commas. The Application URL in the Command Center settings and the phone apps are always allowed
-HOST_BUILDS_PATH= # this defaults to os.tmpDir but for our docker containers, we need to specify
-API_SERVICE_ROUTES=/api/v2/ # Similie microservices are on version 2
-API_SERVICE_ROUTES=1612 # 1612 is the service port for this application
-
 ```
+
+It answers on port 1612. To run it together with Command Center, use the Docker Compose file over there.
+
+| Setting | What it is |
+| --- | --- |
+| `JWT_CLIENT_SECRET` | Needed, and the same as in Command Center. `openssl rand -hex 32` |
+| `ENV_SECRET_KEY` | Protects saved forwarder secrets. Exactly 32 characters: `openssl rand -hex 16` |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_DATABASE` | A database of its own, not the one of Command Center |
+| `REDIS_CONFIG_URL` | The same Redis and the same database number as Command Center |
+| `MQTT_IOT_ENDPOINT`, `MQTT_IOT_PORT` | Your AWS IoT endpoint, port 8883 |
+| `MQTT_SUBSCRIPTIONS` | The topics to listen to, `Hy/#` for HyphenOS |
+| `SYSTEM_IDENTITY_NAME` | The name of this service on MQTT, `CommandCenter` unless you change it |
+| `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | An account that may make and remove IoT certificates |
+| `AWS_IOT_POLICY_NAME` | Optional. The IoT policy new certificates get |
+| `HOST_BUILDS_PATH` | Where firmware builds are kept. In Docker, a folder both the host and the container can reach |
+| `COMMAND_ANSWER_SECONDS` | Optional, 60. How long a device has to answer before it counts as "no answer" |
+| `ALLOWED_ORIGINS` | Optional. Other web addresses that may use this API, separated by commas. The address in the Command Center settings and the phone apps always may |
+| `SERVICE_PORT`, `API_SERVICE_ROUTES` | Optional, `1612` and `/api/v2/` |
+| `HYPHEN_MODULES` | Optional. Packages with modules to load, separated by commas |
+
+The settings of the camera module are in `env.example`.
+
+## 🧪 Tests
+
+```bash
+node test/run.mjs                        # everything
+node test/run.mjs test/access.test.mjs   # one file
+```
+
+They need Docker, and start a Postgres and Redis of their own. AWS, MQTT and Docker builds are stand-ins, so nothing reaches a real service or device. They refuse to run in a folder with a `.env`.
 
 ## 🗄️ Updating an existing install
 
@@ -165,11 +154,11 @@ The update happens as a whole or not at all, and it never removes a table or a c
 
 ## 🧠 Developer Notes
 
-- Designed to scale with leader election that ensures only one container processes MQTT messages at a time.
-- Docker socket mounting allows isolated firmware build environments.
-- Seeds are executed via as functions in your models. The sensors, highlights and command descriptions a new install starts with are in `src/services/starters.ts`; they are written once and stay deleted when somebody deletes them.
-- Easily manage your fleet security with certificate-based access to your network
-- Requires Hyphen Connect and ESP32-based hardware (some features require HyphenOS).
+- Firmware builds need the Docker socket of the host.
+- When Redis restarts, the API waits for it and goes on. People get "Try again in a moment" meanwhile, and messages of devices are stored once it is back.
+- The sensors, highlights and command descriptions a new install starts with are in `src/services/starters.ts`; they are written once and stay deleted when somebody deletes them.
+- Every device has its own certificate.
+- Some features need HyphenOS on the device. Others only need the topics and messages of Hyphen Connect.
 
 | Project                   | Description                                                                                                                       | Repository                                       |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -210,5 +199,5 @@ We develop IoT platforms, AI tools, and open-source systems to help communities 
 
 ### Hyphen Command Center API
 
-© 2025 Similie￼ — All Rights Reserved
+© 2025–2027 Similie￼ — All Rights Reserved
 Licensed under GPLv3 with Similie Commercial Use Terms
