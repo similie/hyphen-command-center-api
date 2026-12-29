@@ -1,10 +1,12 @@
 // What may be drawn, which services there are, and what a connection keeps to itself.
-import { describe, test } from "node:test";
+import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { ROLE, call, checkService, make, sql } from "./support/api.mjs";
 
 const { VISITOR, MANAGER, USER_MANAGER, ADMIN } = ROLE;
+// Published ones would go on listening to the devices of the next file.
+after(() => sql("delete from flow"));
 const step = (kind, settings = {}, id = kind) => ({ id, kind, settings });
 const drawing = (steps, wires, start = {}) => ({
   format: 1,

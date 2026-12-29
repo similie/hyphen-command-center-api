@@ -95,9 +95,36 @@ export const mentioned = ({ steps }: FlowDocument) => {
   };
 };
 
+/** Every step on a way to these, or on a way from them. */
+export const reached = ({ wires }: FlowDocument, ids: string[], where: "before" | "after") => {
+  const [near, far] = where === "before" ? (["to", "from"] as const) : (["from", "to"] as const);
+  const found = new Set<string>();
+  const next = [...ids];
+  for (let at = next.pop(); at; at = next.pop()) {
+    for (const wire of wires) {
+      if (wire[near] !== at || found.has(wire[far])) continue;
+      found.add(wire[far]);
+      next.push(wire[far]);
+    }
+  }
+  return found;
+};
+export const leadsOn = ({ wires }: FlowDocument, id: string) => wires.some(({ from }) => from === id);
+export const sendsIn = ({ steps }: FlowDocument) => steps.filter(({ kind }) => kind === "send");
+/** Where a message goes first. What is behind them waits for their answer. */
+export const firstSends = (document: FlowDocument) => {
+  const sends = sendsIn(document).map(({ id }) => id);
+  return sends.filter((id) => {
+    const before = reached(document, [id], "before");
+    return !sends.some((other) => before.has(other));
+  });
+};
+
 /** What of it exists. */
 export type Known = {
   start: boolean;
+  /** Connections whose answers come back into this flow, maybe through others. */
+  round?: string[];
   highlights: string[];
   connections: { id: string; service: string }[];
 };
@@ -122,10 +149,15 @@ const inOrder = ({ steps, wires }: FlowDocument) => {
 /** What a step knows: on every way that leads here, or only on some. */
 type Scope = { always: Set<string>; sometimes: Set<string> };
 const ROOTS = ["message", "device", "received", "highlight"];
+/** Highlights say what a device means, not what another system answers. */
+const rootsOf = ({ start }: FlowDocument) =>
+  start.from.kind === "connection" ? ROOTS.filter((root) => root !== "highlight") : ROOTS;
 const nameOf = ([root, name]: string[]) => (root === "found" ? `found.${name}` : root);
 
-const scopesOf = ({ wires }: FlowDocument, order: FlowStep[]) => {
-  const after = new Map<string, Scope>([[START, { always: new Set(ROOTS), sometimes: new Set(ROOTS) }]]);
+const scopesOf = (document: FlowDocument, order: FlowStep[]) => {
+  const { wires } = document;
+  const roots = rootsOf(document);
+  const after = new Map<string, Scope>([[START, { always: new Set(roots), sometimes: new Set(roots) }]]);
   const before = new Map<string, Scope>();
   for (const { id, kind, settings } of order) {
     const from = wires.filter((wire) => wire.to === id).flatMap((wire) => after.get(wire.from) ?? []);
@@ -215,7 +247,7 @@ export const checkDocument = async (document: FlowDocument, known: Known): Promi
     const { id, kind, settings } = step;
     const scope = scopes.get(id);
     if (!scope) warn("not_reached", {}, id);
-    if (outsOf(step).length && !wires.some((wire) => wire.from === id)) warn("goes_nowhere", {}, id);
+    if (kind !== "send" && !wires.some((wire) => wire.from === id)) warn("goes_nowhere", {}, id);
     const checker: Checker = {
       say: (code, values) => say(code, values, id),
       warn: (code, values) => warn(code, values, id),
@@ -227,6 +259,7 @@ export const checkDocument = async (document: FlowDocument, known: Known): Promi
         const service = serviceOf(connection?.service);
         if (!service) say("no_connection", { setting: "connection" }, id);
         else checkAction(checker, service, values, use);
+        if (use === "send" && known.round?.includes(connection?.id ?? "")) say("goes_round", {}, id);
       },
       code: async (text) => {
         try {

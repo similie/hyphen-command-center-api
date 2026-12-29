@@ -5,7 +5,8 @@ const TEXTS = {
   // the drawing
   no_steps: () => "Add a step. Nothing happens with a message yet.",
   sends_nothing: () => "This flow doesn't send anything.",
-  no_start: ({ kind }) => `Choose the ${kind} that the messages come from`,
+  no_start: ({ kind }) =>
+    kind === "connection" ? "Choose the connection whose answers come in" : `Choose the ${kind} that the messages come from`,
   topic_form: ({ topic }) => `"${topic}" isn't a topic. + stands for one part, and # for the rest, at the end.`,
   wire_end: () => "This wire has no step at one of its ends",
   wire_out: ({ out }) => `This step has no way out called "${out}"`,
@@ -21,6 +22,7 @@ const TEXTS = {
   not_always_there: ({ reference }) => `"${reference}" is only known when the message came through the step that finds it`,
   no_highlight: () => "The highlight that this step uses is gone. Choose another.",
   no_connection: () => "Choose a connection",
+  goes_round: () => "What it answers comes back into this flow, so this would never end",
   no_action: () => "Choose what to do with this connection",
   same_name: ({ name }) => `Several fields become "${name}". The last one in the message wins, and the others are lost.`,
   shared_name: ({ name }) => `Several fields can become "${name}". When a message has more than one of them, only the last one is kept.`,

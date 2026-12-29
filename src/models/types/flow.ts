@@ -26,7 +26,8 @@ export type FlowTemplate = {
   document: FlowDocument;
 };
 
-export const FLOW_SOURCES = ["everything", "site", "profile", "device", "sensor"] as const;
+/** Devices, or what the system behind a connection answers when a flow sends something there. */
+export const FLOW_SOURCES = ["everything", "site", "profile", "device", "sensor", "connection"] as const;
 export type FlowStart = {
   from: { kind: (typeof FLOW_SOURCES)[number]; id?: string };
   /** With + and #, as MQTT has them. Empty for every reading. */
@@ -99,6 +100,11 @@ export type FlowVisit = {
   waits?: { kind: "wait" | "pace" | "collect"; seconds: number };
   /** It would ask another system. A trial only does that when somebody says so. */
   asks?: FlowRequest;
+  /**
+   * For a step that sends, when something follows it: the trial goes on with
+   * what somebody wrote, or with the last real answer. Or there is none yet.
+   */
+  answer?: { from: "you" | "last" | "nobody"; at?: string };
   problems: (FlowProblem & { warning?: boolean })[];
 };
 export type FlowTrial = {
@@ -127,6 +133,24 @@ export type FlowLiveStep = {
   /** Waits in a step that waits. */
   held: number;
   problem?: FlowProblem;
+};
+/** What another system said to one message. Only the last ones are kept, and not for long. */
+export type FlowAnswer = {
+  id: string;
+  device: StoredMessage["device"] | null;
+  at: string;
+  /** How long it took, in milliseconds. */
+  took: number;
+  /** Which try this was. */
+  tries: number;
+  arrived: boolean;
+  status?: number;
+  /** As it was written, or the start of it when it is `cut`. */
+  text?: string;
+  cut?: boolean;
+  /** Why it didn't arrive. */
+  reason?: string;
+  sent?: FlowRequest;
 };
 /** For the list of flows: the last 24 hours, and what is on the list now. */
 export type FlowSummary = { came: number; sent: number; failed: number; trying: number };

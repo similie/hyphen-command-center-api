@@ -12,10 +12,12 @@ Needs an update of the database: make a backup and run `npm run migrate`. It add
 * Each destination of a flow is tried again by itself. What doesn't arrive is on one list, `GET /flows/lost`, and can be sent again with `POST /flows/again`
 * `POST /flows/try` takes a stored message through a draft and says what every step makes of it. Nothing is sent
 * `GET /flows/live` counts what goes through every flow, and `GET /flows/{id}/live` what went along each wire
+* The answer to something that was sent can go on, to the next step or into another flow
+* `GET /flows/{id}/answers` has the last answers of a step that sends, for a day
 * `POST /flows/{id}/past` sends the messages of a past period through a flow: only what it missed, or all
 * Drafts and published versions, and a way back to an earlier one
 * Connections, with what signs in there encrypted. A service is described in a JSON file, see `docs/connections.md`
-* Flows to start from, as JSON files: `GET /flows/templates`. The first one sends the readings of HyphenOS devices to Parabl
+* Flows to start from, as JSON files: `GET /flows/templates`. The first one sends the readings of HyphenOS devices to Parabl, at its usual address or on your own server
 * Code in a flow runs in a closed box, with the new package `quickjs-emscripten`
 
 Forwarders work as before.

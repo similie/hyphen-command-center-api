@@ -4,11 +4,14 @@ import type { FlowDocument, FlowProblem, FlowTrial, FlowVisit, StoredMessage } f
 import { isId, isObject, onlyKnown, refuse } from "../check";
 import { runCode } from "./box";
 import { NotSent, preview, sendThrough } from "./connect";
-import { mentioned } from "./document";
+import { lastAnswer, messagesFrom } from "./answers";
+import { leadsOn, mentioned, sendsIn } from "./document";
 import { deviceAround, meaningsIn, receivedAround } from "./known";
 import { checkFlowDocument, documentFrom } from "./manage";
 import { Stop } from "./problem";
 import { type Around, type Entry, type Outcome, runFlow, type Stuck, type Tools } from "./run";
+import { actionOf, answersOn, serviceOf } from "./services";
+import { behindSending } from "./steps";
 import { isFor, newestFor, sensorsOf, storedMessage } from "./stored";
 import { waitForTurn } from "./work";
 
@@ -31,6 +34,8 @@ type Trial = {
   unfinished: Map<string, FlowProblem[]>;
   /** What another system would say, by step. */
   answers: Record<string, unknown>;
+  /** For steps that send, and lead on: what the other system said last. */
+  last: Map<string, { value: unknown; at?: string }>;
   /** Steps that really may ask. */
   ask: string[];
   until: number;
@@ -48,7 +53,7 @@ const requestFor = (connection: Connection | undefined, action: string, content:
 };
 
 const goThrough = async (trial: Trial, asked: Asked, memory: Map<string, unknown>) => {
-  const { document, connections, unfinished, answers, ask, until } = trial;
+  const { document, connections, unfinished, answers, last, ask, until } = trial;
   const steps: FlowTrial["steps"] = {};
   const wires: FlowTrial["wires"] = {};
   const remembered = new Map(memory);
@@ -60,6 +65,24 @@ const goThrough = async (trial: Trial, asked: Asked, memory: Map<string, unknown
   const meaning = await meaningsIn(document, device, asked.content);
   const connectionOf = (id: string) => connections.find((one) => one.id === id);
   const wouldAsk = new Map<string, FlowVisit["asks"]>();
+  /** Behind a step that sends, as if it had arrived. */
+  let behind: Stuck[] = [];
+  const goesOn = ({ id, settings }: FlowDocument["steps"][number], item: Stuck["item"], visit: FlowVisit) => {
+    const written = Object.hasOwn(answers, id);
+    const known = written ? { value: answers[id], at: undefined } : last.get(id);
+    if (!known || written || known.at) {
+      visit.answer = { from: written ? "you" : known ? "last" : "nobody", ...(known?.at && { at: known.at }) };
+    }
+    if (!known) return;
+    try {
+      const items = behindSending(settings, known.value, item.message).map((message) => ({ ...item, message }));
+      visit.went = items;
+      behind.push(...items.map((one) => ({ step: id, item: one, past: true })));
+    } catch (error) {
+      if (!(error instanceof Stop)) throw error;
+      visit.problems = [...visit.problems, { step: id, code: error.code, values: error.values, text: error.message }];
+    }
+  };
 
   const tools: Tools = {
     now: asked.receivedAt.getTime(),
@@ -81,7 +104,7 @@ const goThrough = async (trial: Trial, asked: Asked, memory: Map<string, unknown
       if (!connection || !ask.includes(step) || asks++ >= MOST_ASKED) return { reason: "", again: 1 };
       try {
         await waitForTurn(connection, action);
-        return { answer: await sendThrough(connection, action, content) };
+        return { answer: (await sendThrough(connection, action, content)).answer };
       } catch (error) {
         if (!(error instanceof NotSent)) throw error;
         return { reason: error.message };
@@ -94,14 +117,15 @@ const goThrough = async (trial: Trial, asked: Asked, memory: Map<string, unknown
       for (const { failed } of requests) {
         if (failed) problems = [...problems, { step: step.id, code: failed.code, values: failed.values, text: failed.message }];
       }
-      if (at.visits.length >= MOST_VISITS) return;
       const visit: FlowVisit = { came: item, went: ways.map(({ out, item: next }) => ({ ...next, ...(out && { out }) })), problems };
+      if (sends.length && leadsOn(document, step.id) && !requests[0]?.failed) goesOn(step, item, visit);
+      if (at.visits.length >= MOST_VISITS) return;
       if (requests[0]?.request) visit.sends = requests[0].request;
       const [waits] = parked;
       if (waits && waits.how.kind !== "again") visit.waits = { kind: waits.how.kind, seconds: waits.how.seconds };
       if (step.kind === "ask") visit.asks = wouldAsk.get(step.id);
       shown += JSON.stringify(visit).length;
-      at.visits.push(shown > MOST_SHOWN ? { problems } : visit);
+      at.visits.push(shown > MOST_SHOWN ? { problems: visit.problems } : visit);
     },
   };
 
@@ -117,6 +141,8 @@ const goThrough = async (trial: Trial, asked: Asked, memory: Map<string, unknown
         if (how.kind === "collect") collected.set(step, [...(collected.get(step) ?? []), one.message]);
         else if (how.kind !== "again") waited.push({ step, item: one, past: true });
       }
+      waited.push(...behind);
+      behind = [];
       next = waited.length ? { stuck: waited } : undefined;
     }
     for (const [step, messages] of collected) {
@@ -157,6 +183,22 @@ const memoryBefore = async (trial: Trial, { device, receivedAt }: Asked) => {
   return (await goThrough({ ...trial, ask: [] }, { ...last, device }, none)).memory;
 };
 
+const lastFor = async (document: FlowDocument, connections: Connection[], device?: string): Promise<Trial["last"]> => {
+  const steps = sendsIn(document).filter(({ id }) => leadsOn(document, id));
+  const all = await Promise.all(
+    steps.map(async ({ id, settings }) => {
+      const connection = connections.find((one) => one.id === settings.connection);
+      if (!connection) return [];
+      const action = actionOf(serviceOf(connection.service), settings.action);
+      // The message broker never says anything.
+      if (action && !answersOn(action)) return [[id, { value: undefined }] as const];
+      const found = await lastAnswer(connection.id as string, settings.action, device);
+      return found ? [[id, { value: found.value, at: found.at }] as const] : [];
+    }),
+  );
+  return new Map(all.flat());
+};
+
 export const tryFlow = async (body: unknown): Promise<FlowTrial> => {
   if (!isObject(body)) return refuse("The flow is missing");
   onlyKnown(body, ["document", "message", "answers", "ask"], "A trial");
@@ -172,10 +214,13 @@ export const tryFlow = async (body: unknown): Promise<FlowTrial> => {
   }
   const ids = mentioned(document).connections.filter(isId);
   const connections = ids.length ? await Connection.findBy({ id: In(ids) as any }) : [];
-  const trial: Trial = { document, connections, unfinished, answers, ask, until: Date.now() + SECONDS * 1000 };
+  const last = await lastFor(document, connections, asked.device?.id as string | undefined);
+  const trial: Trial = { document, connections, unfinished, answers, last, ask, until: Date.now() + SECONDS * 1000 };
   const { steps, wires } = await goThrough(trial, asked, await memoryBefore(trial, asked));
   const { device, topic } = asked;
-  const taken = !!device && isFor(document.start, device, topic, await sensorsOf(device));
+  const { kind } = document.start.from;
+  // Everything a system answers comes in.
+  const taken = kind === "connection" || (!!device && isFor(document.start, device, topic, await sensorsOf(device)));
   return { taken, wires, steps };
 };
 
@@ -186,6 +231,8 @@ export const messagesFor = async (body: unknown): Promise<StoredMessage[]> => {
   const { start } = documentFrom({ format: 1, start: body.start, steps: [], wires: [] });
   const before = body.before === undefined ? new Date() : new Date(String(body.before));
   if (!Number.isFinite(+before)) refuse("That isn't a time");
-  if (start.from.id !== undefined && !isId(start.from.id)) return [];
+  const { kind, id } = start.from;
+  if (id !== undefined && !isId(id)) return [];
+  if (kind === "connection") return id ? messagesFrom(id, before) : [];
   return newestFor(start, { before, most: AT_ONCE });
 };

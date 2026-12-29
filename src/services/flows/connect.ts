@@ -5,7 +5,7 @@ import { MqttClientManager } from "../../mqtt";
 import { isObject } from "../objects";
 import { agentFor, Inside } from "./address";
 import { Stop } from "./problem";
-import { actionOf, fixedPart, serviceOf, workOf } from "./services";
+import { actionOf, fixedPart, serviceOf, valuesOf, workOf } from "./services";
 import { checkTopic } from "./topics";
 import { fill, fillAll, type Look, read } from "./values";
 
@@ -26,6 +26,9 @@ export type Content = {
   received: unknown;
 };
 
+/** What came back, as the other side wrote it. Without what signs in, should that be in it. */
+export type Said = { status?: number; text?: string };
+
 /** It didn't arrive. `again` says whether another try can make a difference. */
 export class NotSent extends Error {
   public constructor(
@@ -33,6 +36,7 @@ export class NotSent extends Error {
     public readonly again: boolean,
     /** The other side says how many seconds to wait. */
     public readonly after?: number,
+    public readonly said: Said = {},
   ) {
     super(reason);
   }
@@ -96,6 +100,15 @@ const readAnswer = async (answer: Awaited<ReturnType<typeof fetch>>, longest: nu
   return { text: Buffer.concat(parts).toString(), whole: size <= longest };
 };
 
+/** JSON where it is JSON. */
+export const readText = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+};
+
 const TRY_AGAIN = [408, 425, 429];
 const secondsIn = (value: string | null) => {
   const seconds = Number(value) || (Date.parse(value ?? "") - Date.now()) / 1000;
@@ -144,21 +157,18 @@ const sendRequest = async (
   });
   if (answer.status >= 300 && answer.status < 400) {
     answer.body?.resume?.();
-    throw new NotSent(`It answered that the address has moved (${answer.status}). Put the new one on the connection.`, false);
+    const { status } = answer;
+    throw new NotSent(`It answered that the address has moved (${status}). Put the new one on the connection.`, false, undefined, { status });
   }
   const { text, whole } = await readAnswer(answer, answer.ok ? LONGEST_ANSWER : 2000);
+  const { status, statusText } = answer;
   if (!answer.ok) {
-    const { status, statusText } = answer;
     const again = status >= 500 || TRY_AGAIN.includes(status);
     const reason = [`${status} ${statusText}`.trim(), text.trim().slice(0, 300)].filter(Boolean).join(": ");
-    throw new NotSent(reason, again, secondsIn(answer.headers.get("retry-after")));
+    throw new NotSent(reason, again, secondsIn(answer.headers.get("retry-after")), { status, text });
   }
-  if (!whole) throw new NotSent("The answer is too big", false);
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
+  if (!whole) throw new NotSent("The answer is too big", false, undefined, { status, text });
+  return { answer: readText(text), status, text };
 };
 
 // ---------- the message broker
@@ -186,6 +196,10 @@ const publish = async ({ topic, text }: ReturnType<typeof writeMessage>, signal:
 const HIDDEN = "•••";
 const hide = (text: string, secrets: string[]) =>
   secrets.reduce((all, secret) => (secret.length > 3 ? all.replaceAll(secret, HIDDEN) : all), text);
+const hidden = ({ status, text }: Said, secrets: string[]): Said => ({
+  ...(status !== undefined && { status }),
+  ...(text !== undefined && { text: hide(text, secrets) }),
+});
 
 const find = (connection: Connection, actionName: string, { step, message, device, received }: Content) => {
   const service = serviceOf(connection.service);
@@ -193,7 +207,7 @@ const find = (connection: Connection, actionName: string, { step, message, devic
   if (!service || !action) {
     throw new NotSent(`This Hyphen doesn't know "${connection.service}" with "${actionName}"`, false);
   }
-  const all = { step, message, device, received, connection: connection.values };
+  const all = { step, message, device, received, connection: valuesOf(service, connection.values) };
   const look: Look = (path) => read(all, path);
   return { service, action, all, look };
 };
@@ -206,14 +220,18 @@ export const preview = (connection: Connection, actionName: string, content: Con
     return { kind: "publish", topic, message: text };
   }
   if (!action.request) return { kind: "package", values: content.step };
-  const hidden = Object.fromEntries(Object.keys(connection.secrets).map((name) => [name, HIDDEN]));
-  const { url, method, headers, body } = writeRequest(connection, service, action, hidden, look);
+  const secrets = Object.fromEntries(Object.keys(connection.secrets).map((name) => [name, HIDDEN]));
+  const { url, method, headers, body } = writeRequest(connection, service, action, secrets, look);
   if (connection.signIn === "basic") headers.authorization = `Basic ${HIDDEN}`;
   return { kind: "request", method, url: url.href, headers, ...(body !== undefined && { body: String(body) }) };
 };
 
-/** Gives the answer, or throws `NotSent`. */
-export const sendThrough = async (connection: Connection, actionName: string, content: Content): Promise<unknown> => {
+/** Gives the answer, and how it was written, or throws `NotSent`. */
+export const sendThrough = async (
+  connection: Connection,
+  actionName: string,
+  content: Content,
+): Promise<{ answer?: unknown; said: Said }> => {
   const { service, action, all, look } = find(connection, actionName, content);
   const seconds = action.limits?.seconds ?? SECONDS;
   const signal = AbortSignal.timeout(seconds * 1000);
@@ -221,17 +239,24 @@ export const sendThrough = async (connection: Connection, actionName: string, co
   try {
     secrets = connection.readSecrets();
     if (action.request) {
-      return await sendRequest(writeRequest(connection, service, action, secrets, look), connection, signal);
+      const request = writeRequest(connection, service, action, secrets, look);
+      const { answer, ...said } = await sendRequest(request, connection, signal);
+      return { answer, said: hidden(said, Object.values(secrets)) };
     }
-    if (action.publish) return await publish(writeMessage(action, look), signal);
-    return await workOf(service)[action.name]({ ...all, secrets, signal });
+    if (action.publish) {
+      await publish(writeMessage(action, look), signal);
+      return { said: {} };
+    }
+    const answer = await workOf(service)[action.name]({ ...all, secrets, signal });
+    const text = typeof answer === "string" ? answer : JSON.stringify(answer);
+    return { answer, said: hidden({ text }, Object.values(secrets)) };
   } catch (error) {
-    const { message, again, after } = error as NotSent;
+    const { message, again, after, said = {} } = error as NotSent;
     const reason = signal.aborted
       ? `No answer within ${seconds} seconds`
       : message.replace(/^request to .* failed, reason: /, "");
     // Another try can't change what the flow or the connection says.
     const final = again === false || [Stop, Inside, TypeError].some((kind) => error instanceof kind) || Inside.isIn(message);
-    throw new NotSent(hide(reason, Object.values(secrets)), !final, after);
+    throw new NotSent(hide(reason, Object.values(secrets)), !final, after, hidden(said, Object.values(secrets)));
   }
 };

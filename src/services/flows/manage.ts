@@ -2,8 +2,8 @@ import { In, NotFoundError } from "@similie/ellipsies";
 import { Connection, Device, DeviceProfile, Flow, FlowVersion, Highlight, Sensor, Site } from "../../models";
 import type { FlowCheck, FlowDocument, FlowStart, Service, SignInKind } from "../../models/types";
 import { conflict, isId, isObject, onlyKnown, optionalText, refuse, text } from "../check";
-import { fixedPart, serviceOf, signInFields, signInsOf } from "./services";
-import { checkDocument, emptyFlow, type Known, mentioned, readDocument } from "./document";
+import { answersOn, fixedPart, serviceOf, signInFields, signInsOf, valuesOf } from "./services";
+import { checkDocument, emptyFlow, type Known, mentioned, readDocument, sendsIn } from "./document";
 import { fillAll, read } from "./values";
 
 /** What people do with flows and connections. */
@@ -11,18 +11,50 @@ import { fillAll, read } from "./values";
 // ---------- flows
 const exists = async ({ from: { kind, id } }: FlowStart) => {
   if (kind === "everything") return true;
+  if (kind === "connection") {
+    const connection = isId(id) ? await Connection.findOneBy({ id: id as any }) : null;
+    return !!serviceOf(connection?.service)?.actions.some(answersOn);
+  }
   const model = { site: Site, profile: DeviceProfile, device: Device, sensor: Sensor }[kind];
   return isId(id) && (model as unknown as typeof Site).existsBy({ id: id as any });
 };
-const knownTo = async (document: FlowDocument): Promise<Known> => {
+/**
+ * A flow that starts from what a system answers could send something there
+ * again, by itself or through other flows, and it would go on for ever.
+ */
+const roundFor = async (document: FlowDocument, flow?: string): Promise<string[]> => {
+  const { kind, id: start } = document.start.from;
+  if (kind !== "connection" || !start) return [];
+  const goesTo = (one: FlowDocument) => sendsIn(one).map(({ settings }) => settings.connection as string);
+  const others: { document: FlowDocument }[] = await Flow.getRepository().query(
+    `SELECT "v"."document" FROM "flow" "f" JOIN "flow_version" "v" ON "v"."id" = "f"."version"
+      WHERE "v"."document"->'start'->'from'->>'kind' = 'connection' AND "f"."id" IS DISTINCT FROM $1::uuid`,
+    [flow ?? null],
+  );
+  const comesBack = (first: string) => {
+    const seen = new Set([first]);
+    for (const at of seen) {
+      if (at === start) return true;
+      for (const other of others) {
+        if (other.document.start.from.id === at) for (const next of goesTo(other.document)) seen.add(next);
+      }
+    }
+    return false;
+  };
+  return [...new Set(goesTo(document))].filter(comesBack);
+};
+/** `flow` is the one that is drawn. What runs of it now doesn't count any more. */
+const knownTo = async (document: FlowDocument, flow?: string): Promise<Known> => {
   const { connections, highlights } = mentioned(document);
-  const [start, places, meanings] = await Promise.all([
+  const [start, round, places, meanings] = await Promise.all([
     exists(document.start),
+    roundFor(document, flow),
     Connection.findBy({ id: In(connections.filter(isId)) as any }),
     Highlight.findBy({ id: In(highlights.filter(isId)) as any }),
   ]);
   return {
     start,
+    round,
     connections: places.map(({ id, service }) => ({ id: id as string, service })),
     highlights: meanings.map(({ id }) => id as string),
   };
@@ -35,9 +67,9 @@ export const documentFrom = (value: unknown) => {
   }
 };
 /** What isn't right yet, for each step. It may be unfinished. */
-export const checkFlowDocument = async (value: unknown): Promise<FlowCheck> => {
+export const checkFlowDocument = async (value: unknown, flow?: unknown): Promise<FlowCheck> => {
   const document = documentFrom(value);
-  return checkDocument(document, await knownTo(document));
+  return checkDocument(document, await knownTo(document, isId(flow) ? flow : undefined));
 };
 
 export const checkFlow = async (values: Partial<Flow>, ids?: string[]): Promise<Partial<Flow>> => {
@@ -63,7 +95,7 @@ export const publishFlow = async (id: string, earlier: unknown, by: string): Pro
   const old = isId(earlier) ? await FlowVersion.findOneBy({ id: earlier as any, flow: id }) : null;
   if (earlier !== undefined && !old) refuse("There is no such version");
   const document = old?.document ?? flow.draft;
-  const { problems } = await checkDocument(document, await knownTo(document));
+  const { problems } = await checkDocument(document, await knownTo(document, id));
   if (problems.length) {
     const [{ step, text: reason }] = problems;
     const more = problems.length > 1 ? ` (and ${problems.length - 1} more)` : "";
@@ -95,7 +127,8 @@ export const checkNoFlowsFrom = async (kind: "site" | "profile" | "sensor", ids:
 };
 export const checkConnectionUnused = async (ids: string[]) => {
   const uses = (document: string) =>
-    `EXISTS (SELECT 1 FROM json_array_elements(${document}->'steps') "s" WHERE "s"->'settings'->>'connection' = ?)`;
+    `(EXISTS (SELECT 1 FROM json_array_elements(${document}->'steps') "s" WHERE "s"->'settings'->>'connection' = ?)
+      OR ${document}->'start'->'from'->>'id' = ?)`;
   const [first] = await flowsWith(`${uses(`"f"."draft"`)} OR ${uses(`"v"."document"`)}`, ids);
   if (first) conflict(`The flow "${first.name}" uses this connection. Change it first.`);
 };
@@ -162,14 +195,16 @@ const checkSecrets = (
 };
 
 /** The hosts that get what signs in. A package can use any of the settings for that. */
-const goesTo = (service: Service, values: Record<string, unknown>) =>
-  JSON.stringify(
+const goesTo = (service: Service, given: Record<string, unknown>) => {
+  const values = valuesOf(service, given);
+  return JSON.stringify(
     service.actions.map(({ request, publish }) => {
       if (publish) return "";
       if (!request) return values;
       return new URL(fillAll(fixedPart(request.url), (path) => read({ connection: values }, path), (value) => value)).origin;
     }),
   );
+};
 
 export const checkConnection = async (values: Partial<Connection>, ids?: string[]): Promise<Partial<Connection>> => {
   if (!isObject(values)) return refuse("The connection is missing");

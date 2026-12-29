@@ -11,8 +11,9 @@ import {
   Res,
 } from "@similie/ellipsies";
 import { Connection, Flow, FlowDelivery, FlowRun, FlowVersion } from "../models";
-import type { FlowCheck, FlowLive, FlowLost, FlowSummary, FlowTemplate, FlowTrial, Service, StoredMessage } from "../models/types";
+import type { FlowAnswer, FlowCheck, FlowLive, FlowLost, FlowSummary, FlowTemplate, FlowTrial, Service, StoredMessage } from "../models/types";
 import { type Again, again, drop } from "../services/flows/again";
+import { answersOf } from "../services/flows/answers";
 import { allLive, liveOf } from "../services/flows/live";
 import { lostOnes } from "../services/flows/lost";
 import {
@@ -44,10 +45,10 @@ export class FlowController extends CheckedController<Flow> {
     return allTemplates();
   }
 
-  /** What isn't right yet in a drawing, saved or not. */
+  /** What isn't right yet in a drawing, saved or not. `flow` is the one it belongs to. */
   @Post("/check")
-  public async checkDraft(@Body() body: { document?: unknown }): Promise<FlowCheck> {
-    return checkFlowDocument(body?.document);
+  public async checkDraft(@Body() body: { document?: unknown; flow?: unknown }): Promise<FlowCheck> {
+    return checkFlowDocument(body?.document, body?.flow);
   }
 
   /** Stored messages that a drawing would get, the newest first. */
@@ -69,6 +70,12 @@ export class FlowController extends CheckedController<Flow> {
   @Get("/:id/live")
   public async live(@Param("id") id: string, @QueryParam("hours") hours: string): Promise<FlowLive> {
     return liveOf(id, hours);
+  }
+
+  /** What came back for the last messages that a step sent. Kept for a day. */
+  @Get("/:id/answers")
+  public async answers(@Param("id") id: string, @QueryParam("step") step: string): Promise<FlowAnswer[]> {
+    return answersOf(id, step);
   }
 
   /** What didn't arrive, or stopped at a step. The newest first. */

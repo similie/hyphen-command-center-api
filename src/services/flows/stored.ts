@@ -35,6 +35,9 @@ export const isFor = ({ from, topics }: FlowStart, device: Device, topic: string
       return device.id === from.id;
     case "sensor":
       return sensors.includes(from.id!);
+    case "connection":
+      // Only what another system answers, see `arrived` in work.ts.
+      return false;
   }
 };
 export const sensorsOf = async (device: Device) =>
@@ -43,7 +46,7 @@ export const sensorsOf = async (device: Device) =>
 /** The devices that a flow listens to. */
 export const devicesFor = async ({ from: { kind, id } }: FlowStart): Promise<Device[]> => {
   if (kind === "everything") return Device.find();
-  if (!id) return [];
+  if (!id || kind === "connection") return [];
   if (kind !== "sensor") return Device.findBy({ [kind === "device" ? "id" : kind]: id });
   const having = new Set((await DeviceSensor.findBy({ sensor: id })).map(({ device }) => device as string));
   return (await Device.find()).filter((device) => having.has(device.id as string));

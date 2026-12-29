@@ -11,14 +11,15 @@ import type { FlowDocument, FlowStart } from "../../models/types";
 import { isFromUs } from "../commands";
 import { soon } from "../redis-outage";
 import { runCode } from "./box";
+import { keepAnswer, listeningTo } from "./answers";
 import { type Content, NotSent, sendThrough } from "./connect";
-import { mentioned } from "./document";
+import { leadsOn, mentioned } from "./document";
 import { deviceAround, meaningsIn, receivedAround } from "./known";
 import { alone, claim, db, forgetOld, holding, type Line, lookAt, lookEverywhere, pastIn, queue, settle, workOn } from "./line";
-import { problem } from "./problem";
+import { problem, Stop } from "./problem";
 import { type Outcome, runFlow, type Stuck, type Tools } from "./run";
 import { actionOf, serviceOf } from "./services";
-import { MOST_ITEMS } from "./steps";
+import { behindSending, MOST_ITEMS, partsOf } from "./steps";
 import { contentOf, isFor, sensorsOf, storedContent } from "./stored";
 import { loadTemplates } from "./templates";
 
@@ -107,7 +108,7 @@ const toolsFor = (
       const connection = connectionOf(id)!;
       try {
         await waitForTurn(connection, action);
-        return { answer: await sendThrough(connection, action, content) };
+        return { answer: (await sendThrough(connection, action, content)).answer };
       } catch (error) {
         if (!(error instanceof NotSent)) throw error;
         const more = error.again && asked + 1 < Math.min(MOST_ASKS, triesOf(connection, action));
@@ -326,22 +327,75 @@ const nextRun = async (line: Line) => {
   return true;
 };
 
+// ---------- it arrived
+/** Each part of an answer goes its own way, or all of it stops together. */
+const inParts = (step: string | null, make: () => unknown[], answer: unknown): Partial<FlowRun>[] => {
+  try {
+    return make().map((message) => ({ content: { message } }));
+  } catch (error) {
+    if (!(error instanceof Stop)) throw error;
+    const problems = [problem(error.code, error.values, step ?? undefined)];
+    return [{ content: { message: answer }, state: "failed", finishedAt: new Date(), problems }];
+  }
+};
+
+/** What was answered goes on along the wires, and into the flows that start from it. */
+const goOnWith = async (manager: EntityManager, delivery: FlowDelivery, answer: unknown): Promise<FlowRun[]> => {
+  const { flow, step, connection, device, line, content } = delivery;
+  const run = await manager.findOneBy(FlowRun, { id: delivery.run as any });
+  const version = run && (await manager.findOneBy(FlowVersion, { id: run.version as any }));
+  // Collected from several messages, so it isn't about one of them.
+  const one = run && content.received ? run : undefined;
+  const from = { device, topic: one?.topic, receivedAt: one?.receivedAt };
+  const next: FlowRun[] = [];
+  if (run && version && leadsOn(version.document, step)) {
+    const { settings } = version.document.steps.find(({ id }) => id === step)!;
+    const { found = {}, message: sent } = content;
+    const { skip } = run.content;
+    for (const { content: part, ...more } of inParts(step, () => behindSending(settings, answer, sent), answer)) {
+      next.push(
+        FlowRun.create({
+          ...from, ...more, flow, version: run.version, line, step,
+          stored: one?.stored, origin: one ? (one.origin ?? (one.id as string)) : null,
+          content: { ...part, found, ...(skip && { skip }) },
+        }),
+      );
+    }
+  }
+  for (const other of await listeningTo(manager, connection)) {
+    for (const more of inParts(null, () => partsOf(answer), answer)) {
+      next.push(FlowRun.create({ ...from, ...more, ...other, line: pastIn(line) + (device ?? "all") }));
+    }
+  }
+  return next.length ? manager.save(next, { chunk: 100 }) : [];
+};
+
 const nextDelivery = async (line: Line) => {
   const delivery = await claim<FlowDelivery>(line);
   if (!delivery) return false;
   const { tries, action, content } = delivery;
   const connection = await Connection.findOneBy({ id: delivery.connection as any });
-  const done = (values: Partial<FlowDelivery>) => settle(db().manager, "flow_delivery", delivery, values);
+  const done = (values: Partial<FlowDelivery>, manager = db().manager) => settle(manager, "flow_delivery", delivery, values);
+  let since = Date.now();
   try {
     if (!connection) throw new NotSent(problem("gone").text, false);
     if (tries > triesOf(connection, action)) throw new NotSent(STOPPED, false);
-    await holding("flow_delivery", delivery, async () => {
+    const { answer, said } = await holding("flow_delivery", delivery, async () => {
       await waitForTurn(connection, action);
-      await sendThrough(connection, action, content as Content);
+      since = Date.now();
+      return sendThrough(connection, action, content as Content);
     });
-    await done({ state: "delivered", problem: null, finishedAt: new Date() });
+    keepAnswer(delivery, { ...said, arrived: true, since });
+    const next = await db().transaction(async (manager) => {
+      // Both or neither, so that nothing is lost and nothing goes on twice.
+      await done({ state: "delivered", problem: null, finishedAt: new Date() }, manager);
+      return goOnWith(manager, delivery, answer);
+    });
+    const lines = new Map(next.map((run) => [`${run.flow} ${run.line}`, run]));
+    for (const run of lines.values()) lookAt({ table: "flow_run", flow: run.flow, line: run.line });
   } catch (error) {
     const { message, again = true, after } = error as NotSent;
+    if (error instanceof NotSent) keepAnswer(delivery, { ...error.said, arrived: false, reason: message, since });
     if (again && tries < (connection ? triesOf(connection, action) : 1)) {
       const pause = pauseAfter(tries, after) * SECOND;
       await done({ state: "waiting", problem: message, dueAt: new Date(Date.now() + pause) }).catch(() => {});

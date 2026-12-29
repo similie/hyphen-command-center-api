@@ -428,8 +428,22 @@ const remember: StepKind = {
   },
 };
 
+/**
+ * What goes on behind a step that sends: what the other system answered. Out
+ * of a list each item goes on by itself, unless the step keeps it `whole`.
+ */
+export const partsOf = (answer: unknown, whole = false): unknown[] => {
+  if (isEmpty(answer)) return [];
+  if (whole || !Array.isArray(answer)) return [answer];
+  if (answer.length > MOST_ITEMS) throw new Stop("too_many", { most: MOST_ITEMS });
+  return answer;
+};
+/** One that says nothing took it, so the message goes on as it was sent. */
+export const behindSending = ({ whole }: Settings, answer: unknown, sent: unknown): unknown[] =>
+  isEmpty(answer) ? [sent] : partsOf(answer, whole === true);
+
 const send: StepKind = {
-  outs: () => [],
+  // Nothing goes on while it runs, but only once it has arrived.
   check: (settings, checker) => checker.connection(settings, "send"),
   run: (settings, { send: put }) => (put(settings), []),
 };

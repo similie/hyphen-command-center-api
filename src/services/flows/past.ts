@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NotFoundError } from "@similie/ellipsies";
 import { Flow, FlowVersion } from "../../models";
 import { isId, isObject, onlyKnown, refuse } from "../check";
+import { firstSends } from "./document";
 import { db, historyDays, lookAt, PAST } from "./line";
 import { devicesFor, rightTopic } from "./stored";
 
@@ -30,8 +31,12 @@ const periodOf = async (id: string, body: unknown): Promise<Period> => {
   const end = new Date(Math.min(+timeOf(body.to, "The end"), Date.now() - JUST_NOW));
   if (begin >= end) refuse("The start has to be before the end");
   const version = await FlowVersion.findOneByOrFail({ id: flow.version as any });
-  const { start, steps } = version.document;
-  const sends = steps.filter(({ kind }) => kind === "send").map(({ id: step }) => step);
+  const { start } = version.document;
+  if (start.from.kind === "connection") {
+    refuse("Hyphen doesn't store answers. Send the past messages through the flow that gets them.");
+  }
+  // What is behind one of these gets its answer, so it can't be chosen by itself.
+  const sends = firstSends(version.document);
   const wanted = body.steps ?? sends;
   if (!Array.isArray(wanted) || !wanted.length || !wanted.every((step) => sends.includes(step))) {
     return refuse("Choose where the messages go");

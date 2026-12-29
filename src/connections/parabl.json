@@ -3,6 +3,7 @@
   "name": "parabl",
   "title": "Parabl",
   "about": "Monitoring and alerts",
+  "fields": [{ "key": "address", "title": "Address", "kind": "address", "default": "https://my.parabl.io" }],
   "signIn": {
     "kind": "headers",
     "fields": [
@@ -16,7 +17,7 @@
       "title": "Send readings",
       "request": {
         "method": "POST",
-        "url": "https://my.parabl.io/api/v1/devices/simplify",
+        "url": "{{ connection.address }}/api/v1/devices/simplify",
         "body": "{{ message }}"
       },
       "limits": { "tries": 8, "perSecond": 10 }

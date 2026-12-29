@@ -158,5 +158,12 @@ export const serviceOf = (name: unknown) => known.get(name as string)?.service;
 export const workOf = (service: Service) => known.get(service.name)?.work ?? {};
 export const actionOf = (service: Service | undefined, name: unknown) =>
   service?.actions.find((action) => action.name === name);
+/** What a connection says, with what its service takes when nobody says anything. */
+export const valuesOf = ({ fields = [] }: Service, values: Record<string, unknown>): Record<string, unknown> => ({
+  ...Object.fromEntries(fields.flatMap(({ key, default: usual }) => (usual === undefined ? [] : [[key, usual]]))),
+  ...values,
+});
+/** The message broker takes a message and says nothing. Everybody else has an answer. */
+export const answersOn = (action: ServiceAction | undefined) => !!action && !action.publish;
 export const canUse = (action: ServiceAction, use: "send" | "ask") =>
   (action.uses ?? ["send"]).includes(use);

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Flow, FlowDelivery, FlowRun, FlowVersion } from "../../models";
 import type { FlowDocument, FlowStep } from "../../models/types";
 import { isId, isObject, onlyKnown, refuse } from "../check";
+import { reached } from "./document";
 import { AGAIN, db, type Line, lookAt } from "./line";
 import { byId, some } from "./lost";
 
@@ -49,20 +50,6 @@ const inParts = async <T>(all: T[], work: (part: T[]) => Promise<unknown>) => {
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
 // ---------- what was changed since then
-/** Every step on a way to these, or on a way from them. */
-const reached = ({ wires }: FlowDocument, ids: string[], where: "before" | "after") => {
-  const [near, far] = where === "before" ? (["to", "from"] as const) : (["from", "to"] as const);
-  const found = new Set<string>();
-  const next = [...ids];
-  for (let at = next.pop(); at; at = next.pop()) {
-    for (const wire of wires) {
-      if (wire[near] !== at || found.has(wire[far])) continue;
-      found.add(wire[far]);
-      next.push(wire[far]);
-    }
-  }
-  return found;
-};
 /** What a message goes through before it comes to these steps. */
 const wayTo = (document: FlowDocument, ids: string[]) => {
   const before = reached(document, ids, "before");
@@ -77,14 +64,15 @@ const wayTo = (document: FlowDocument, ids: string[]) => {
 /**
  * Whether the whole message can go through the new drawing. Not when it was a
  * part of a list or of a collection: the other parts would arrive twice. And
- * what a step remembered at the time is gone.
+ * what a step remembered at the time is gone. Behind a step that sends, it is
+ * about an answer, and that system would get the message once more.
  */
 const canStartOver = (before: FlowDocument, now: FlowDocument, ids: string[]) => {
   const on = (document: FlowDocument, kinds: FlowStep["kind"][]) => {
     const way = reached(document, ids, "before");
     return document.steps.some(({ id, kind }) => way.has(id) && kinds.includes(kind));
   };
-  return !on(before, ["each", "collect", "remember"]) && !on(now, ["collect", "remember"]);
+  return !on(before, ["each", "collect", "remember", "send"]) && !on(now, ["collect", "remember", "send"]);
 };
 
 /** `anew` are the ones that went through a changed flow from its start. */
@@ -123,7 +111,10 @@ export const again = async (body: unknown): Promise<Again> => {
   };
   /** From the start, to these destinations only. */
   const startOver = (run: FlowRun, now: string, drawing: FlowDocument, targets: string[]) => {
-    const skip = drawing.steps.filter(({ id, kind }) => kind === "send" && !targets.includes(id)).map(({ id }) => id);
+    const behind = reached(drawing, targets, "after");
+    const skip = drawing.steps
+      .filter(({ id, kind }) => kind === "send" && !targets.includes(id) && !behind.has(id))
+      .map(({ id }) => id);
     // A line of its own: it isn't compared with other messages, and none of them waits for it.
     const line = `${AGAIN}${randomUUID()}:${run.device ?? "all"}`;
     const { flow, device, topic, receivedAt, stored } = run;
