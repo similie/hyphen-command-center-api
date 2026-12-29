@@ -1,6 +1,7 @@
 import { EllipsiesExtends, Get } from "@similie/ellipsies";
 import { DeviceSensor, Sensor } from "src/models/sensor";
 import { checkSensorsUnused, forgetSource } from "src/services/check";
+import { checkNoFlowsFrom } from "../services/flows/manage";
 import { CheckedController } from "./checked";
 
 @EllipsiesExtends("sensors")
@@ -10,6 +11,7 @@ export default class SensorController extends CheckedController<Sensor> {
   }
   protected override async onRemoval(ids: string[]) {
     await checkSensorsUnused(ids);
+    await checkNoFlowsFrom("sensor", ids);
     return () => forgetSource("sensor", ids);
   }
 

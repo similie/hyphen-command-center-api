@@ -17,3 +17,5 @@ export { default as CommandDescription } from "./command-description";
 export { default as DeviceSensorSetting } from "./device-sensor-setting";
 export { default as DeviceProblem } from "./device-problem";
 export { default as DeviceVisit } from "./device-visit";
+export { default as Connection } from "./connection";
+export { Flow, FlowVersion, FlowRun, FlowDelivery } from "./flow";

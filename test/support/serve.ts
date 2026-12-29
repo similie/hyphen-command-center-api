@@ -14,6 +14,11 @@ import {
   PlatformIOBuilder,
   startServer,
 } from "src/services";
+import { runCode } from "src/services/flows/box";
+import { forgetOld, lookEverywhere } from "src/services/flows/line";
+import { runFlow } from "src/services/flows/run";
+import { addService, checkService } from "src/services/flows/services";
+import { startFlows } from "src/services/flows/work";
 import { checkProblems, startProblemCheck } from "src/services/problem-check";
 
 const calls: { what: string; detail: unknown }[] = [];
@@ -47,7 +52,10 @@ class PretendCertificates extends CertificateManagerBase {
 }
 CertificateManager.init(new PretendCertificates());
 (MqttClientManager as any).client = {
-  publish: (topic: string, message: string) => note("published", { topic, message }),
+  publish: (topic: string, message: string, options?: object, done?: () => void) => {
+    note("published", { topic, message, ...(options && { options }) });
+    done?.();
+  },
 };
 (MqttClientManager as any).serviceRunner = { addToQueue: (topic: string) => note("queued", topic) };
 (PlatformIOBuilder as any).runBuildContainer = async (payload: any, res: any) => {
@@ -84,6 +92,54 @@ Ellipsies.toFunctions = (entities) => {
 const ellipsies = await startServer();
 await RedisCache.init();
 await ellipsies.start();
+// As a package from HYPHEN_MODULES does it.
+addService(
+  {
+    format: 1,
+    name: "notebook",
+    title: "Notebook",
+    fields: [{ key: "book" }],
+    signIn: { kind: "headers", fields: [{ key: "pen" }] },
+    actions: [
+      { name: "write", title: "Write", uses: ["send", "ask"], fields: [{ key: "line" }] },
+      { name: "jot", title: "Jot down", fields: [{ key: "line" }], limits: { perSecond: 3 } },
+    ],
+  },
+  {
+    jot: async ({ step }) => note("jotted", { ...step, at: Date.now() }),
+    write: async ({ signal: _signal, ...order }) => {
+      note("written", order);
+      if (order.step.line === "broken") throw new Error(`The pen ${order.secrets.pen} is broken`);
+      return { page: 7 };
+    },
+  },
+);
+await startFlows();
+
+/** Redis takes its time with what a step remembers. */
+let slow = 0;
+const setInRedis = RedisCache.set.bind(RedisCache);
+RedisCache.set = async (key, ...rest) => {
+  if (slow && key.startsWith("flow-memory:")) await new Promise((resolve) => setTimeout(resolve, slow));
+  return setInRedis(key, ...rest);
+};
+
+/** One message through a drawing, with a world that a test makes up. */
+const runOnce = async ({ document, message, found = {}, around = { device: null, received: null }, memory = {}, answers = {}, meaning = {}, entry, now = Date.now() }: any) => {
+  const asked: unknown[] = [];
+  const outcome = await runFlow(document, { message, found }, around, {
+    now,
+    recall: async (name) => memory[name] ?? null,
+    meaning: (id) => meaning[id] ?? [],
+    code: runCode,
+    service: (connection) => connection,
+    ask: async (connection, action, content, before) => {
+      asked.push({ connection, action, content, before });
+      return answers[connection] ?? { answer: null };
+    },
+  }, entry);
+  return { ...outcome, asked, memory: Object.fromEntries(outcome.memory) };
+};
 
 createServer(async (req, res) => {
   const url = new URL(req.url!, "http://control");
@@ -113,6 +169,17 @@ createServer(async (req, res) => {
       return answer(given);
     }
     if (url.pathname === "/forget-finished") return answer(await (DeviceShadowManager.get as any).forgetFinished());
+    if (url.pathname === "/run-flow") return answer(await runOnce(JSON.parse(body)));
+    if (url.pathname === "/check-service") {
+      try {
+        return answer(checkService(JSON.parse(body)) ?? { fine: true });
+      } catch (e: any) {
+        return answer({ reason: e.message });
+      }
+    }
+    if (url.pathname === "/slow-memory") return answer((slow = JSON.parse(body).ms));
+    if (url.pathname === "/look-everywhere") return answer(await lookEverywhere());
+    if (url.pathname === "/forget-old") return answer(await forgetOld());
     if (url.pathname === "/check-problems") return answer(await checkProblems());
     if (url.pathname === "/start-problem-check") return answer(await startProblemCheck());
     res.writeHead(404).end();

@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "name": "mqtt",
+  "title": "MQTT",
+  "about": "The message broker that this Hyphen is connected to",
+  "actions": [
+    {
+      "name": "publish",
+      "title": "Publish",
+      "fields": [
+        { "key": "topic", "title": "Topic", "kind": "topic", "hint": "readings/{{ device.identity }}" },
+        { "key": "message", "title": "Message", "kind": "json", "default": "{{ message }}" }
+      ],
+      "publish": { "topic": "{{ step.topic }}", "message": "{{ step.message }}" }
+    }
+  ]
+}

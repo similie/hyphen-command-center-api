@@ -16,6 +16,7 @@ web app. To run the two together, start with the Docker Compose file over there.
 - **Problems:** a device that is silent, low on battery or losing its signal, from when it starts until it ends. Hyphen looks at the health of devices, not at what they measure
 - **Firmware:** builds it from your repository in a container of its own, for an update over the air or over USB
 - **Forwarders:** send measurements on over HTTP or MQTT, for the whole fleet, a site, a sensor or one device
+- **Flows:** the next step after forwarders. A message goes through steps that rename, decode, compare, wait or ask, and on to one or more places. Each destination is tried again by itself. For now through the API only
 - **Visits:** what somebody checked and changed next to a device, from the phone app
 
 ## How it fits together
@@ -71,7 +72,7 @@ It answers on port 1612, and makes its tables in an empty database by itself.
 | Setting | What it is |
 | --- | --- |
 | `JWT_CLIENT_SECRET` | Needed, and the same as in Command Center. `openssl rand -hex 32` |
-| `ENV_SECRET_KEY` | Protects saved forwarder secrets. Exactly 32 characters: `openssl rand -hex 16` |
+| `ENV_SECRET_KEY` | Protects the saved secrets of forwarders and connections. Exactly 32 characters: `openssl rand -hex 16` |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_DATABASE` | A database of its own, not the one of Command Center |
 | `REDIS_CONFIG_URL` | The same Redis and the same database number as Command Center |
 | `MQTT_IOT_ENDPOINT`, `MQTT_IOT_PORT` | Your AWS IoT endpoint, port 8883 |
@@ -84,6 +85,8 @@ It answers on port 1612, and makes its tables in an empty database by itself.
 | `ALLOWED_ORIGINS` | Optional. Other web addresses that may use this API, separated by commas. The address in the Command Center settings and the phone apps always may |
 | `SERVICE_PORT`, `API_SERVICE_ROUTES` | Optional, `1612` and `/api/v2/` |
 | `HYPHEN_MODULES` | Optional. Packages with modules to load, separated by commas |
+| `HYPHEN_CONNECTIONS` | Optional. A folder with descriptions of services that flows can use, see [docs/connections.md](docs/connections.md) |
+| `FLOW_HISTORY_DAYS` | Optional, 7. How long what went through a flow is kept. What didn't arrive stays 30 days |
 
 The settings of the camera module are in `env.example`.
 
@@ -127,13 +130,15 @@ reaches a real service or device. They refuse to run in a folder with a `.env`.
 | `src/controllers` | The routes, under `/api/v2/` |
 | `src/middleware` | Who may use them, and what a request has to say |
 | `src/models` | The tables |
-| `src/services` | The work: messages, commands, forwarders, problems, firmware |
+| `src/services` | The work: messages, commands, forwarders, flows, problems, firmware |
+| `src/connections` | The services that flows can use, one JSON file each |
 | `src/migrations` | What an existing database needs when a model changes |
 | `build-system` | The image that builds firmware |
 | `test` | The tests |
 
 - When you change a model, also add a line to `src/migrations/index.ts`. That list is how an install knows that it needs the update.
 - The sensors, highlights and command descriptions of a new install are in `src/services/starters.ts`. They are written once and stay deleted when somebody deletes them.
+- A service that flows can send to or ask needs a JSON file, and no code when it has a web API: [docs/connections.md](docs/connections.md).
 - When Redis restarts, the API waits for it and goes on.
 - You can add a service of your own as a package, with [`@similie/hyphen-command-server-types`](https://www.npmjs.com/package/@similie/hyphen-command-server-types) and `HYPHEN_MODULES`.
 

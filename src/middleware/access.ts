@@ -10,6 +10,7 @@ import {
 import type { UUID } from "@similie/hyphen-command-server-types";
 import {
   CommandDescriptionController,
+  ConnectionController,
   DecoderController,
   DeviceConfigController,
   DeviceController,
@@ -18,6 +19,10 @@ import {
   DeviceRegistrationController,
   DeviceStreamController,
   DeviceVisitController,
+  FlowController,
+  FlowDeliveryController,
+  FlowRunController,
+  FlowVersionController,
   ForwarderController,
   ForwardMapController,
   ForwardTemplateController,
@@ -30,6 +35,7 @@ import {
   SiteController,
 } from "../controllers";
 import {
+  Connection,
   Device,
   DeviceConfig,
   DeviceProfile,
@@ -204,6 +210,22 @@ const buildRules = () => {
     ...streams(),
     ...changes(USER_MANAGER),
   });
+  // The code in a flow runs in a closed box, so it needs no admin.
+  allow(FlowController, {
+    ...reads(MANAGER),
+    ...changesWhole(USER_MANAGER),
+    checkDraft: USER_MANAGER,
+    publish: USER_MANAGER,
+  });
+  allow(FlowVersionController, reads(MANAGER));
+  allow(FlowRunController, reads(MANAGER));
+  allow(FlowDeliveryController, { ...reads(MANAGER), again: USER_MANAGER });
+  allow(ConnectionController, {
+    ...reads(MANAGER),
+    ...changesWhole(USER_MANAGER),
+    services: MANAGER,
+    inside: ADMIN,
+  });
   // A decoder is code that runs on this server, and a repository decides what
   // goes into the firmware, so only an admin may change them.
   allow(DecoderController, {
@@ -221,6 +243,7 @@ const buildRules = () => {
 /** Fields that stay on the server, below the role that may see them. */
 const secrets = (): { controller: Function; model: Function; fields: string[]; from?: Role }[] => [
   { controller: RepositoryController, model: SourceRepository, fields: ["sshKey"] },
+  { controller: ConnectionController, model: Connection, fields: ["secrets"] },
   {
     // The defaults hold the WiFi password and SIM PIN for building firmware.
     controller: DeviceProfileController,
@@ -250,6 +273,10 @@ const withoutSecrets = (role: Role, value: any): any => {
   if (value instanceof ParameterValue) {
     const { value: _value, iv: _iv, ...rest } = value;
     return value.secret ? rest : value;
+  }
+  if (value instanceof Connection) {
+    // Only which ones are there.
+    return { ...value, secrets: Object.keys(value.secrets ?? {}) };
   }
   const secret = secretsFor(role).find(({ model }) => value instanceof model);
   if (secret) {

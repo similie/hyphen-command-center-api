@@ -22,11 +22,11 @@ export const checkSettings = () => {
   // This one only warns, because a new key can't read what is already saved.
   if (!ENV_SECRET_KEY) {
     console.warn(
-      "⚠️  ENV_SECRET_KEY is missing, so saved forwarder secrets are protected with a key that anyone can read. Set 32 random characters, then enter those secrets again.",
+      "⚠️  ENV_SECRET_KEY is missing, so the saved secrets of forwarders and connections are protected with a key that anyone can read. Set 32 random characters, then enter those secrets again.",
     );
   } else if (ENV_SECRET_KEY.length !== 32) {
     console.warn(
-      "⚠️  ENV_SECRET_KEY needs exactly 32 characters. Forwarder secrets can't be saved or read with this one.",
+      "⚠️  ENV_SECRET_KEY needs exactly 32 characters. The secrets of forwarders and connections can't be saved or read with this one.",
     );
   }
 };

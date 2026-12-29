@@ -14,6 +14,8 @@ import {
   LeaderElector,
   type ModuleContext,
 } from "@similie/hyphen-command-server-types";
+import { addService } from "./services/flows/services";
+import { startFlows } from "./services/flows/work";
 import { startProblemCheck } from "./services/problem-check";
 dotenv.config();
 
@@ -30,17 +32,20 @@ dotenv.config();
   // ensure leader elector is initialized (you likely already do this lazily)
   const leader = LeaderElector.get();
 
-  const ctx: ModuleContext = {
+  const ctx: ModuleContext & { addService: typeof addService } = {
     ellipsies,
     redis: RedisCache,
     leader,
     identity: identity,
     log: (msg, ...extra) => console.log(msg, ...(extra ?? [""])),
+    /** A place that flows can send to or ask, for what needs code, such as a database. */
+    addService,
   };
 
   const loaded = await loadModulesFromEnv(ctx);
   await ellipsies.start();
   await startProblemCheck();
+  await startFlows();
   process.on("SIGTERM", async () => {
     try {
       await shutdownModules(ctx, loaded);

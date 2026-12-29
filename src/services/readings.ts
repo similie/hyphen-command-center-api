@@ -47,6 +47,10 @@ export const NOT_READINGS = [
   "%/Get/Devices%",
 ];
 
+/** The same for one topic. */
+export const isReading = (topic: string) =>
+  !NOT_READINGS.some((like) => topic.includes(like.replaceAll("%", "")));
+
 export const parse = (payload: Buffer) => {
   try {
     const value = JSON.parse(payload.toString());

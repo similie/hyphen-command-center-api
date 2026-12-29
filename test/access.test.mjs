@@ -76,6 +76,11 @@ const TABLE = {
   ...generated("sites", VISITOR, MANAGER, NO_LISTS),
   ...generated("deviceprofiles", VISITOR, USER_MANAGER, none(...RAW)),
   ...generated("forwarders", MANAGER, USER_MANAGER),
+  ...generated("flows", MANAGER, USER_MANAGER, { "POST /check": USER_MANAGER, "POST /:id/publish": USER_MANAGER, ...NO_LISTS }),
+  ...generated("flowversions", MANAGER, NOBODY, none(...RAW)),
+  ...generated("flowruns", MANAGER, NOBODY, none(...RAW)),
+  ...generated("flowdeliveries", MANAGER, NOBODY, { "POST /:id/again": USER_MANAGER, ...none(...RAW) }),
+  ...generated("connections", MANAGER, USER_MANAGER, { "GET /services": MANAGER, "PUT /:id/inside": ADMIN, ...NO_LISTS }),
   ...generated("forwardtemplates", MANAGER, USER_MANAGER),
   ...generated("forwardmaps", MANAGER, USER_MANAGER),
   ...generated("parameters", NOBODY, NOBODY, {

@@ -36,6 +36,7 @@ import {
   takeAnswer,
   withoutSecretValue,
 } from "./commands";
+import { takeMessage } from "./flows/work";
 import { deviceSaid } from "./problems";
 import { sensorAnswered, takeOverSensors } from "./sensor";
 export class DeviceShadowManager {
@@ -587,6 +588,9 @@ export class DeviceShadowManager {
         this.QUEUE_CONNECTION_MESSAGE,
         { ...send, message: message.toString() },
         { removeOnComplete: true, removeOnFail: 500 },
+      );
+      await takeMessage(device, topic, message.toString()).catch((error) =>
+        console.error("A message did not get into the flows:", error.message),
       );
       await this.processForwarder(device, send);
     }

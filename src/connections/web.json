@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "name": "web",
+  "title": "Web address",
+  "about": "Any system with a web API",
+  "fields": [
+    { "key": "address", "title": "Address", "kind": "address", "hint": "https://example.com/api" }
+  ],
+  "signIn": [
+    { "kind": "none" },
+    { "kind": "bearer" },
+    { "kind": "basic" },
+    { "kind": "headers" }
+  ],
+  "actions": [
+    {
+      "name": "request",
+      "title": "Send or ask",
+      "uses": ["send", "ask"],
+      "fields": [
+        { "key": "method", "title": "Method", "kind": "choice", "choices": ["POST", "PUT", "PATCH", "GET", "DELETE"], "default": "POST" },
+        { "key": "path", "title": "What comes after the address", "kind": "path", "optional": true, "hint": "/devices/{{ device.identity }}" },
+        { "key": "headers", "title": "More headers", "kind": "pairs", "optional": true },
+        { "key": "body", "title": "What to send", "kind": "json", "default": "{{ message }}" },
+        { "key": "as", "title": "Written as", "kind": "choice", "choices": ["json", "form", "text"], "default": "json" }
+      ],
+      "request": {
+        "method": "{{ step.method }}",
+        "url": "{{ connection.address }}{{ step.path }}",
+        "moreHeaders": "{{ step.headers }}",
+        "body": "{{ step.body }}",
+        "as": "{{ step.as }}"
+      }
+    }
+  ]
+}

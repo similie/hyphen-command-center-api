@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "name": "parabl",
+  "title": "Parabl",
+  "about": "Monitoring and alerts",
+  "signIn": {
+    "kind": "headers",
+    "fields": [
+      { "key": "authentication", "title": "Authentication key" },
+      { "key": "secret", "title": "Secret key" }
+    ]
+  },
+  "actions": [
+    {
+      "name": "send-readings",
+      "title": "Send readings",
+      "request": {
+        "method": "POST",
+        "url": "https://my.parabl.io/api/v1/devices/simplify",
+        "body": "{{ message }}"
+      },
+      "limits": { "tries": 8, "perSecond": 10 }
+    }
+  ]
+}

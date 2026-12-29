@@ -82,30 +82,31 @@ try {
   const [port, control] = [await freePort(), await freePort()];
   const secret = "test-only-secret-test-only-secret-0123456789";
   const builds = join(home, "builds");
+  const env = {
+    PATH: process.env.PATH,
+    HOME: home,
+    DB_HOST: "127.0.0.1",
+    DB_PORT: dbPort,
+    DB_USER: "postgres",
+    DB_PASSWORD: "test",
+    DB_DATABASE: "hyphen_api",
+    REDIS_CONFIG_URL: `redis://127.0.0.1:${redis.port}/1`,
+    SERVICE_PORT: String(port),
+    TEST_CONTROL_PORT: String(control),
+    HOST_BUILDS_PATH: builds,
+    JWT_CLIENT_SECRET: secret,
+    ENV_SECRET_KEY: secret.slice(0, 32),
+    ALLOWED_ORIGINS: "https://extra.example.test, https://other.example.test/",
+    AWS_EC2_METADATA_DISABLED: "true",
+    COMMAND_ANSWER_SECONDS: "1",
+    AWS_CONFIG_FILE: "/dev/null",
+    AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
+    ...JSON.parse(process.env.TEST_API_ENV ?? "{}"),
+  };
   api = spawn(process.execPath, ["node_modules/tsx/dist/cli.mjs", "test/support/serve.ts"], {
     cwd: root,
     stdio: ["ignore", "pipe", "pipe"],
-    env: {
-      PATH: process.env.PATH,
-      HOME: home,
-      DB_HOST: "127.0.0.1",
-      DB_PORT: dbPort,
-      DB_USER: "postgres",
-      DB_PASSWORD: "test",
-      DB_DATABASE: "hyphen_api",
-      REDIS_CONFIG_URL: `redis://127.0.0.1:${redis.port}/1`,
-      SERVICE_PORT: String(port),
-      TEST_CONTROL_PORT: String(control),
-      HOST_BUILDS_PATH: builds,
-      JWT_CLIENT_SECRET: secret,
-      ENV_SECRET_KEY: secret.slice(0, 32),
-      ALLOWED_ORIGINS: "https://extra.example.test, https://other.example.test/",
-      AWS_EC2_METADATA_DISABLED: "true",
-      COMMAND_ANSWER_SECONDS: "1",
-      AWS_CONFIG_FILE: "/dev/null",
-      AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
-      ...JSON.parse(process.env.TEST_API_ENV ?? "{}"),
-    },
+    env,
   });
   for (const stream of [api.stdout, api.stderr])
     stream.on("data", (d) => {
@@ -122,7 +123,7 @@ try {
 
   const files = process.argv.slice(2);
   const list = files.length ? files : globSync("test/*.test.mjs", { cwd: root }).sort();
-  const stack = { api: `http://127.0.0.1:${port}/api/v2/`, control: `http://127.0.0.1:${control}`, redis: `redis://127.0.0.1:${redisPort}/1`, redisDoor: redis.control, secret, builds, dbPort, log: logFile };
+  const stack = { api: `http://127.0.0.1:${port}/api/v2/`, control: `http://127.0.0.1:${control}`, redis: `redis://127.0.0.1:${redisPort}/1`, redisDoor: redis.control, secret, builds, dbPort, log: logFile, env };
   code = await new Promise((resolve) =>
     spawn(process.execPath, ["--test", "--test-concurrency=1", ...list], {
       cwd: root,

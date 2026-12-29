@@ -23,6 +23,7 @@ import {
 } from "../models/types";
 import { CertificateManager } from "./certificate-manager";
 import { reachesDevices } from "./commands";
+import { isObject } from "./objects";
 
 /** The checks on what people set up. A refusal says what to change. */
 export const refuse = (reason: string): never => {
@@ -36,8 +37,7 @@ const ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 export const isId = (value: unknown): value is string =>
   typeof value === "string" && ID.test(value);
 
-export const isObject = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
+export { isObject };
 
 export const text = (value: unknown, what: string, longest = 100) => {
   if (typeof value !== "string" || !value.trim()) refuse(`${what} is missing`);

@@ -24,6 +24,7 @@ import { DeviceConfig, SourceRepository } from "src/models";
 import { DeviceSensor, Sensor } from "src/models/sensor";
 import DeviceSensorSetting from "src/models/device-sensor-setting";
 import { checkDeviceSite, checkProfile, forgetSource } from "src/services/check";
+import { checkNoFlowsFrom } from "src/services/flows/manage";
 import { addSensor, askForSensors, removeSensor } from "src/services/sensor";
 import {
   dayOfReadings,
@@ -89,6 +90,7 @@ export class DeviceProfileController extends CheckedController<DeviceProfile> {
     return checkProfile(values);
   }
   protected override async onRemoval(ids: string[]) {
+    await checkNoFlowsFrom("profile", ids);
     return () => forgetSource("profile", ids);
   }
 }

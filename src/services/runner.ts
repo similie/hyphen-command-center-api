@@ -21,6 +21,10 @@ export class ServiceRunner {
       : ["Hy/#"]),
   ];
 
+  public static getSubscriptions() {
+    return this.subscriptions;
+  }
+
   public static getSubscriptionsBase() {
     return this.subscriptions.map((s) => s.replace(/\/[#\+]*$/, ""));
   }

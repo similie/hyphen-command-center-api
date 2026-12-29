@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## Next
+
+Needs an update of the database: make a backup and run `npm run migrate`. It adds five tables.
+
+### Features
+
+* Flows: a message from a device goes through steps and on to one or more places. Through the API for now, the drawing board comes next
+* Each destination of a flow is tried again by itself, and what doesn't arrive can be sent again
+* Drafts and published versions, and a way back to an earlier one
+* Connections, with what signs in there encrypted. A service is described in a JSON file, see `docs/connections.md`
+* Code in a flow runs in a closed box, with the new package `quickjs-emscripten`
+
+Forwarders work as before.
+
 ## 2.0.0 (not released yet)
 
 Goes together with Command Center 2.0.0. **Before you start it:** make a backup of the database and
