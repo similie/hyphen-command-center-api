@@ -51,6 +51,8 @@ export const deviceMessage = (topic, message) => control("/device-message", { to
 export const buildOrder = (values) => control("/build-order", values);
 /** As it comes in from the message broker. */
 export const brokerMessage = (topic, message) => control("/broker-message", { topic, message });
+/** As the API does when it starts. */
+export const forgetFinished = () => control("/forget-finished", {});
 /** What the stand-ins were asked to do since the last call. */
 export const takeCalls = async () => (await fetch(`${stack.control}/calls`, { method: "DELETE" })).json();
 

@@ -67,6 +67,10 @@ export class DeviceShadowManager {
       QueueManager.get.concurrentOpt(10),
     );
 
+    this.forgetFinished().catch((e) =>
+      console.error("Could not clear finished messages:", e.message),
+    );
+
     startCommands();
 
     QueueManager.get.worker(
@@ -79,6 +83,15 @@ export class DeviceShadowManager {
       this._instance = new DeviceShadowManager();
     }
     return this._instance;
+  }
+
+  /**
+   * Older versions kept every message in Redis after it was dealt with. In
+   * small steps, because Redis does nothing else during one.
+   */
+  private async forgetFinished() {
+    const step = 1000;
+    while ((await this._queue.clean(0, step, "completed")).length === step);
   }
 
   private isRegistrationTopic(deviceId: string, topic: string) {
@@ -570,10 +583,11 @@ export class DeviceShadowManager {
 
     if (device) {
       // Device found, process the event
-      this._queue.add(this.QUEUE_CONNECTION_MESSAGE, {
-        ...send,
-        message: message.toString(),
-      });
+      this._queue.add(
+        this.QUEUE_CONNECTION_MESSAGE,
+        { ...send, message: message.toString() },
+        { removeOnComplete: true, removeOnFail: 500 },
+      );
       await this.processForwarder(device, send);
     }
     return send;

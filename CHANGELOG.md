@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file. See [standa
 ## 2.0.0 (not released yet)
 
 Goes together with Command Center 2.0.0. **Before you start it:** make a backup of the database and
-run `npm run migrate`, see "Updating an existing install" in the README.
+run `npm run migrate`, see "Update an existing install" in the README.
 
 ### Changed for people who use the API
 
@@ -20,6 +20,7 @@ run `npm run migrate`, see "Updating an existing install" in the README.
 * An answer about a mistake no longer has a `stack`. Start the API with `NODE_ENV=development` to see it
 * A build of the firmware that fails says so, and leaves no empty file to download
 * The builder of the firmware gets the libraries first and builds after that. Its image is made again at the first start
+* Redis no longer keeps the messages that are dealt with. The first start clears the old ones
 
 ### Features
 

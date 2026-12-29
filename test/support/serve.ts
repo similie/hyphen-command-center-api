@@ -112,6 +112,7 @@ createServer(async (req, res) => {
       await PlatformIOBuilder.executePayload(JSON.parse(body), { exec } as any);
       return answer(given);
     }
+    if (url.pathname === "/forget-finished") return answer(await (DeviceShadowManager.get as any).forgetFinished());
     if (url.pathname === "/check-problems") return answer(await checkProblems());
     if (url.pathname === "/start-problem-check") return answer(await startProblemCheck());
     res.writeHead(404).end();
