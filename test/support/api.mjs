@@ -47,6 +47,10 @@ const control = async (path, body) => {
 export const routes = () => control("/routes");
 export const sql = (text, values = []) => control("/sql", { text, values });
 export const deviceMessage = (topic, message) => control("/device-message", { topic, message });
+/** What the container of a build is given. */
+export const buildOrder = (values) => control("/build-order", values);
+/** As it comes in from the message broker. */
+export const brokerMessage = (topic, message) => control("/broker-message", { topic, message });
 /** What the stand-ins were asked to do since the last call. */
 export const takeCalls = async () => (await fetch(`${stack.control}/calls`, { method: "DELETE" })).json();
 

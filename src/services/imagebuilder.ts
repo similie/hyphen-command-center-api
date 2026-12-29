@@ -55,22 +55,22 @@ export class PlatformIOBuilder {
     payload: BuildPayload,
     container: Container,
   ) {
-    // Send payload to internal endpoint
+    // It holds keys, and what a command is started with can be read by every
+    // program in the container. So it goes in like something that is typed.
+    const text = Buffer.from(JSON.stringify(payload));
     const exec = await container.exec({
       Cmd: [
-        "curl",
-        "-X",
-        "POST",
-        "-H",
-        "Content-Type: application/json",
-        "-d",
-        JSON.stringify(payload),
-        "http://127.0.0.1:8080/build",
+        "sh",
+        "-c",
+        `head -c ${text.length} | curl -X POST -H "Content-Type: application/json" --data-binary @- http://127.0.0.1:8080/build`,
       ],
+      AttachStdin: true,
       AttachStdout: true,
       AttachStderr: true,
     });
-    return exec.start({ hijack: true, stdin: false });
+    const stream = await exec.start({ hijack: true, stdin: true });
+    stream.write(text);
+    return stream;
   }
 
   public static sanitize = (buffer) => {

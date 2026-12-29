@@ -3,7 +3,7 @@ import logging
 import shutil
 import re
 from fastapi import FastAPI, Request
-import subprocess, requests, os, zipfile, asyncio, stat, textwrap
+import subprocess, requests, os, zipfile, asyncio
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)   # ensure your logger will log at DEBUG level
 handler = logging.StreamHandler()
@@ -71,6 +71,63 @@ def extract_build_path(script: str) -> str:
     build_path = f".pio/build/{env_name}"
     return build_path
 
+def add_key(key: str) -> dict:
+    """What a command needs around it to use the key. It can't read the key."""
+    if not key.strip():
+        logger.info("ℹ️ No sshKey provided – assuming public repository access")
+        return dict(os.environ)
+    agent = subprocess.run(["ssh-agent", "-s"], check=True, capture_output=True, text=True)
+    env = {
+        **os.environ,
+        **dict(re.findall(r"(SSH_AUTH_SOCK|SSH_AGENT_PID)=([^;]+);", agent.stdout)),
+        "GIT_SSH_COMMAND": "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null",
+    }
+    try:
+        text = key.strip().replace("\r\n", "\n") + "\n"
+        subprocess.run(["ssh-add", "-"], check=True, input=text, text=True, env=env)
+    except Exception:
+        remove_key(env)
+        raise
+    logger.info("✅ SSH key ready")
+    return env
+
+
+def remove_key(env: dict):
+    if "SSH_AGENT_PID" in env:
+        subprocess.run(["ssh-agent", "-k"], env=env, stdout=subprocess.DEVNULL)
+
+
+async def run_logged(command: str, env) -> int:
+    proc = await asyncio.create_subprocess_shell(
+        command,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+        env=env,
+    )
+    async for line in proc.stdout:
+        logger.info(line.decode(errors="replace").rstrip())
+    return await proc.wait()
+
+
+def prepare(profile: dict, device: dict, certs: dict) -> str:
+    # 2️⃣ Inject platformio.ini
+    script = profile["script"].format(device=device)
+
+    with open("platformio.ini", "w", newline="\n") as f:
+        f.write(script)
+
+    cert_dir = os.path.join("src", "certs")
+    os.makedirs(cert_dir, exist_ok=True)
+    for name, content in certs.items():
+        filepath = os.path.join(cert_dir, name)
+        with open(filepath, "w", encoding="utf-8", newline="\n") as f:
+            f.write(content)
+        logger.info(f"✅ Wrote certificate: {filepath} ({len(content)} bytes)")
+
+    insert_ca_chain()
+    return script
+
+
 @app.post("/build")
 async def build(request: Request):
     payload = await request.json()
@@ -92,59 +149,25 @@ async def build(request: Request):
     os.chdir(build_dir)
     logger.info(f"DEBUG: Using tmpdir: {build_dir}")
 
-    # 1️⃣ Clone repo
-    ssh_path = os.path.join(build_dir, "id_rsa")
-    key_raw = repo.get("sshKey", "")
-    if key_raw:
-        key = key_raw.strip().replace("\r\n", "\n")
-        with open(ssh_path, "w", newline="\n") as keyfile:
-            keyfile.write(key + "\n")
-        os.chmod(ssh_path, stat.S_IRUSR | stat.S_IWUSR)
-        ssh_dir = os.path.join(build_dir, ".ssh")
-        os.makedirs(ssh_dir, exist_ok=True)
-        with open(os.path.join(ssh_dir, "config"), "w", newline="\n") as cfg:
-            cfg.write(textwrap.dedent("""\
-                Host *
-                    StrictHostKeyChecking no
-                    UserKnownHostsFile /dev/null
-            """))
-        subprocess.run([
-            "git", "config", "--global",
-            "core.sshCommand",
-            f"ssh -i {ssh_path} -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-        ], check=True)
-        logger.info(f"✅ SSH key configured at {ssh_path}")
-    else:
-        logger.info("ℹ️ No sshKey provided – assuming public repository access")
-
-    subprocess.run(["git", "clone", "-b", repo["branch"], repo["url"], "repo"], check=True)
-    os.chdir("repo")
-
-    # 2️⃣ Inject platformio.ini
-    script = profile["script"].format(device=device)
-    
-    with open("platformio.ini", "w", newline="\n") as f:
-        f.write(script)
-    
-    cert_dir = os.path.join("src", "certs")
-    os.makedirs(cert_dir, exist_ok=True)
-    for name, content in certs.items():
-        filepath = os.path.join(cert_dir, name)
-        with open(filepath, "w", encoding="utf-8", newline="\n") as f:
-            f.write(content)
-        logger.info(f"✅ Wrote certificate: {filepath} ({len(content)} bytes)")
-        
-    insert_ca_chain()
+    # The build runs scripts of the repository and its libraries. The key is only
+    # there to fetch them: never on the disk, and gone before the build starts.
+    key_env = add_key(repo.get("sshKey") or "")
+    try:
+        # 1️⃣ Clone repo
+        subprocess.run(
+            ["git", "clone", "-b", repo["branch"], repo["url"], "repo"],
+            check=True, env=key_env,
+        )
+        os.chdir("repo")
+        script = prepare(profile, device, certs)
+        # 3️⃣ Fetch the libraries. The build says it again if one is missing.
+        if await run_logged("pio pkg install", key_env):
+            logger.warning("Not every library could be installed")
+    finally:
+        remove_key(key_env)
 
     # 4️⃣ Run build
-    proc = await asyncio.create_subprocess_shell(
-        "pio run && pio run -t buildfs -v",
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
-    )
-    async for line in proc.stdout:
-        logger.info(line.decode().rstrip())
-    await proc.wait()
+    await run_logged("pio run && pio run -t buildfs -v", os.environ)
 
     # 5️⃣ Package artifacts
     os.makedirs("/workspace/build", exist_ok=True)

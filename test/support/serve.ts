@@ -1,6 +1,6 @@
 // The real API with stand-ins for AWS, MQTT and Docker. A second local port
 // tells the tests what the stand-ins were asked to do and which routes exist.
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { RC } from "@similie/ellipsies";
 import { RedisCache } from "@similie/hyphen-command-server-types";
@@ -49,10 +49,11 @@ CertificateManager.init(new PretendCertificates());
 (MqttClientManager as any).client = {
   publish: (topic: string, message: string) => note("published", { topic, message }),
 };
+(MqttClientManager as any).serviceRunner = { addToQueue: (topic: string) => note("queued", topic) };
 (PlatformIOBuilder as any).runBuildContainer = async (payload: any, res: any) => {
   note("built", { device: payload.device.identity, sshKey: payload.repository.sshKey, script: payload.profile.script });
   res.write("data: Build complete\n\n");
-  res.write("data: __BUILD_ID__:test-build\n\n");
+  res.write(`data: __BUILD_ID__:${randomUUID()}\n\n`);
 };
 
 const storage = RC.getMetadataArgsStorage();
@@ -99,6 +100,17 @@ createServer(async (req, res) => {
     if (url.pathname === "/device-message") {
       const { topic, message } = JSON.parse(body);
       return answer(await DeviceShadowManager.get.processEvents(topic, message) /* text, as the queue delivers it */);
+    }
+    if (url.pathname === "/broker-message") {
+      const { topic, message } = JSON.parse(body);
+      return answer(MqttClientManager.received(topic, Buffer.from(message)));
+    }
+    if (url.pathname === "/build-order") {
+      const given = { command: [] as string[], sent: "" };
+      const stream = { write: (part: any) => (given.sent += part), end: (part: any = "") => (given.sent += part) };
+      const exec = async ({ Cmd }: any) => ((given.command = Cmd), { start: async () => stream });
+      await PlatformIOBuilder.executePayload(JSON.parse(body), { exec } as any);
+      return answer(given);
     }
     if (url.pathname === "/check-problems") return answer(await checkProblems());
     if (url.pathname === "/start-problem-check") return answer(await startProblemCheck());
