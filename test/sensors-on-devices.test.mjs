@@ -43,6 +43,14 @@ describe("sensors on devices", { concurrency: 8 }, () => {
     refused(await add(device, plain), 409, /already/);
   });
 
+  test("a sensor that is stored twice is shown once", async () => {
+    const [device, sensor] = [await createDevice(), await library()];
+    await added(device, sensor);
+    await sql("insert into device_sensor (id, device, sensor, key, created_at, updated_at) select gen_random_uuid(), device, sensor, key, created_at, updated_at from device_sensor where device = $1", [device.id]);
+    const [latest] = (await call("GET", "devices/latest", { as: VISITOR, query: { device: device.id } })).json;
+    assert.deepEqual(latest.sensors, [{ key: sensor.identity, sensor: sensor.id }]);
+  });
+
   test("a pin can be chosen, and is never used twice", async () => {
     const [a, b] = [await library({ pins: ["33", "35", "36"] }), await library({ pins: ["35", "39"] })];
     const device = await createDevice();

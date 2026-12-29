@@ -127,12 +127,14 @@ export const latestReadings = async (
     DeviceSensorSetting.findBy(mine),
     newest(devices.map(({ identity }) => identity)),
   ]);
+  // The tables don't keep one from being there twice, and a page shows each name once.
+  const once = new Map(sensors.map((s) => [`${s.device} ${s.key}`, s]));
   return devices.map((found) => {
     const { id, name, identity, profile, site, lat, lng, lastTouched, meta } = found;
     const message = messages.get(identity);
     return {
       device: { id, name, identity, profile, site, lat, lng, lastTouched, meta },
-      sensors: sensors
+      sensors: [...once.values()]
         .filter((s) => s.device === id)
         .map(({ key, sensor }) => ({ key, sensor })),
       settings: settings
