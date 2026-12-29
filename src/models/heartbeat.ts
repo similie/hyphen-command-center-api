@@ -1,6 +1,12 @@
-import { Entity, Column, EllipsiesBaseModelUUID } from "@similie/ellipsies";
+import {
+  Entity,
+  Column,
+  EllipsiesBaseModelUUID,
+  Index,
+} from "@similie/ellipsies";
 
 @Entity("heartbeat", { schema: "public" })
+@Index("heartbeat_device_time", ["device", "createdAt"])
 export default class DeviceConfig extends EllipsiesBaseModelUUID {
   @Column("varchar", {
     name: "device",
