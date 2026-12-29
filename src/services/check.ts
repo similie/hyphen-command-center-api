@@ -22,6 +22,7 @@ import {
   type SettingOverrides,
 } from "../models/types";
 import { CertificateManager } from "./certificate-manager";
+import { reachesDevices } from "./commands";
 
 /** The checks on what people set up. A refusal says what to change. */
 export const refuse = (reason: string): never => {
@@ -400,8 +401,19 @@ const RUNS_ON = () =>
     [ParameterValueOwnerBy.SENSOR]: [Sensor as unknown as typeof Site, "sensor"],
   }) as Partial<Record<ParameterValueOwnerBy, [typeof Site, string]>>;
 
+/** The part we can see now. What a message fills in is checked when it is sent. */
+export const checkTargets = (targets: unknown) => {
+  for (const target of Array.isArray(targets) ? targets : []) {
+    const topic = target?.topicTemplate;
+    if (typeof topic === "string" && (/[+#\0]/.test(topic) || reachesDevices(topic))) {
+      refuse("A forwarder can't send to a topic that devices listen to, or to one with + or #");
+    }
+  }
+};
+
 export const checkForwarder = async (values: Partial<Forwarder>, changes = false) => {
   const tidy = { ...values };
+  checkTargets(tidy.targets);
   if (changes && !("ownedBy" in tidy) && !("owner" in tidy)) return tidy;
   if (changes && tidy.ownedBy === undefined) refuse("Say what this forwarder runs on");
   const { ownedBy = ParameterValueOwnerBy.SYSTEM, owner } = tidy;

@@ -223,7 +223,7 @@ describe("commands to devices", { concurrency: 12 }, () => {
 
   test("a firmware order isn't sent after its key has run out", async () => {
     const device = await createDevice();
-    const res = await call("POST", "devices/ota", { as: MANAGER, body: { deviceId: device.identity, buildId: "b", host: "https://example.test/api/v2/" } });
+    const res = await call("POST", "devices/ota", { as: MANAGER, body: { deviceId: device.identity, buildId: randomUUID(), host: "https://example.test/api/v2/" } });
     assert.equal(res.status, 200, res.text);
     assert.equal(res.json.sentCount, 0);
     assert.ok(Date.parse(res.json.meta.until) - Date.now() < 15 * 60_000);

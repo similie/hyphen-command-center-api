@@ -54,6 +54,15 @@ export const FROM_US = OURS.source;
 /** The broker also sends us what we sent ourselves. That isn't the device. */
 export const isFromUs = (topic: string) => OURS.test(topic);
 
+/** Whoever writes there gives a device an order, or speaks for the broker. */
+export const reachesDevices = (topic: string) =>
+  topic.startsWith("$") ||
+  ServiceRunner.getSubscriptionsBase().some((base) =>
+    ["Config", "Post/Function", "Post/Variable"].some((place) =>
+      `${topic}/`.startsWith(`${base}/${place}/`),
+    ),
+  );
+
 // ---------- what a command means
 const matches = (pattern: string, name: string) =>
   pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : pattern === name;

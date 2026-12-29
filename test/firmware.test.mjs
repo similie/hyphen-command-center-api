@@ -195,3 +195,33 @@ test("a device's name can't become a command either", async () => {
     assert.equal(!!built, status === 200);
   }
 });
+
+test("a build and a device are named by their id, not by a place on the disk", async () => {
+  const { identity } = await onlineDevice();
+  const buildId = await build(identity);
+  const outside = join(stack.builds, "..", "outside.zip");
+  writeFileSync(outside, "not a build");
+  const wrong = [
+    ["outside", ".."],
+    ["outside", `${buildId}/../..`],
+    ["../outside", "."],
+    ["../../outside", buildId],
+    [identity, `../builds/${buildId}`],
+    [identity, "x"],
+    [randomUUID(), buildId],
+  ];
+  await takeCalls();
+  for (const [device, made] of wrong) {
+    const [d, b] = [device, made].map((part) => encodeURIComponent(part).replaceAll(".", "%252E").replaceAll("%252E", "."));
+    const path = `devices/artifacts/${d}/${b === ".." || b === "." ? `${b}%2F` : b}`;
+    const res = await call("GET", path, { as: MANAGER });
+    assert.ok([400, 404].includes(res.status), `${path} -> ${res.status}`);
+    assert.notEqual(res.text, "not a build");
+    const started = await call("POST", "devices/ota", { as: MANAGER, body: { deviceId: device, buildId: made, host: stack.api } });
+    assert.equal(started.status, 400, `${device} ${made} -> ${started.status}`);
+  }
+  assert.ok(existsSync(outside), "it is still there");
+  assert.deepEqual((await takeCalls()).filter((c) => c.what === "published"), []);
+  const res = await call("GET", `devices/artifacts/${identity}/${buildId}`, { as: MANAGER });
+  assert.equal(res.status, 200, res.text);
+});

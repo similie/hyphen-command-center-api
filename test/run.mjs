@@ -8,7 +8,7 @@
 // write down what they were asked to do (test/support/serve.ts). The API gets
 // only the settings written below.
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, globSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, globSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -69,6 +69,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => stop().then
 
 let code = 1;
 const log = [];
+const logFile = join(home, "api.log");
 try {
   const dbPort = container("db", 5432, "--tmpfs", "/var/lib/postgresql/data", "-e", "POSTGRES_PASSWORD=test", "-e", "POSTGRES_DB=hyphen_api", "postgres:16-alpine");
   const redisPort = container("redis", 6379, "redis:7-alpine");
@@ -109,6 +110,7 @@ try {
   for (const stream of [api.stdout, api.stderr])
     stream.on("data", (d) => {
       log.push(d.toString());
+      appendFileSync(logFile, d);
       if (process.env.VERBOSE) process.stderr.write(d);
     });
   let gone = false;
@@ -120,7 +122,7 @@ try {
 
   const files = process.argv.slice(2);
   const list = files.length ? files : globSync("test/*.test.mjs", { cwd: root }).sort();
-  const stack = { api: `http://127.0.0.1:${port}/api/v2/`, control: `http://127.0.0.1:${control}`, redis: `redis://127.0.0.1:${redisPort}/1`, redisDoor: redis.control, secret, builds, dbPort };
+  const stack = { api: `http://127.0.0.1:${port}/api/v2/`, control: `http://127.0.0.1:${control}`, redis: `redis://127.0.0.1:${redisPort}/1`, redisDoor: redis.control, secret, builds, dbPort, log: logFile };
   code = await new Promise((resolve) =>
     spawn(process.execPath, ["--test", "--test-concurrency=1", ...list], {
       cwd: root,

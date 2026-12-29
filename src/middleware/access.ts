@@ -1,5 +1,6 @@
 import {
   ControllerFunctionNames as Fn,
+  HttpError,
   RC,
   RequestQueryParams,
   type ExpressNext,
@@ -38,6 +39,7 @@ import {
 } from "../models";
 import { ParameterValueOwnerBy } from "../models/types";
 import { withoutFirmwareKey, type FirmwareKey } from "../services/firmware-key";
+import { checkRequest } from "./requests";
 import { Role } from "./role";
 
 /**
@@ -88,13 +90,9 @@ const each = async <T>(body: T | T[], check: (item: T) => Promise<boolean>) => {
 
 /** Managers look after the forwarders of a device, not the system's own. */
 const addsDeviceForwarder: Check = ({ body }) =>
-  each<Partial<Forwarder>>(body, async ({ id, owner, ownedBy }) => {
+  each<Partial<Forwarder>>(body, async ({ owner, ownedBy }) => {
     if (ownedBy !== ParameterValueOwnerBy.DEVICE || !isId(owner)) return false;
-    if (!(await Device.findOne({ where: { id: owner } }))) return false;
-    if (id === undefined) return true;
-    // Creating with an id that exists replaces that record.
-    const current = await forwarderById(id);
-    return isId(id) && (!current || isForDevice(current));
+    return !!(await Device.findOne({ where: { id: owner } }));
   });
 const keepsDeviceForwarder: Check = async ({ params, body }) => {
   const current = await forwarderById(params.id);
@@ -111,13 +109,7 @@ const ownedByDeviceForwarder = async (value: Partial<ParameterValue>) => {
   return !forwarder || isForDevice(forwarder);
 };
 const addsForwarderValue: Check = ({ body }) =>
-  each<Partial<ParameterValue>>(
-    body,
-    async (value) =>
-      (value.id === undefined ||
-        (isId(value.id) && !(await ParameterValue.findOne({ where: { id: value.id } })))) &&
-      ownedByDeviceForwarder(value),
-  );
+  each<Partial<ParameterValue>>(body, ownedByDeviceForwarder);
 const removesForwarderValue: Check = async ({ params }) => {
   const value = isId(params.id) && (await ParameterValue.findOne({ where: { id: params.id } }));
   return !!value && ownedByDeviceForwarder(value);
@@ -322,9 +314,14 @@ export const applyAccessRules = () => {
       middleware: async (req: ExpressRequest, res: ExpressResponse, next: ExpressNext) => {
         try {
           if ((await mayUse(rule, req, res)) && !asksAboutSecret(target, roleOf(res), req)) {
+            await checkRequest(target, method, req);
             return next();
           }
         } catch (error) {
+          if (error instanceof HttpError) {
+            const { httpCode, name, message } = error;
+            return res.status(httpCode).json({ name, message });
+          }
           console.error("Could not check access:", (error as Error).message);
         }
         console.warn("🚫 Refused:", req.method, req.path);

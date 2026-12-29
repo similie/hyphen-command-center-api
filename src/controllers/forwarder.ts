@@ -7,7 +7,7 @@ import {
   IModelUpdateValues,
 } from "@similie/ellipsies";
 import { Forwarder, ForwarderTemplate, ForwardMap } from "src/models";
-import { checkForwarder } from "src/services/check";
+import { checkForwarder, checkTargets } from "src/services/check";
 
 @EllipsiesExtends("forwarders")
 export class ForwarderController extends EllipsiesController<Forwarder> {
@@ -57,6 +57,19 @@ export class ForwardTemplateController extends EllipsiesController<ForwarderTemp
     next();
   })
   public override async create(@Body() value: Partial<ForwarderTemplate>) {
+    for (const { targets } of [value].flat()) checkTargets(targets);
     return super.create(value);
+  }
+  public override async seek(body: IModelSeekValues<ForwarderTemplate>) {
+    checkTargets(body?.initialValues?.targets);
+    return super.seek(body);
+  }
+  public override async update(body: IModelUpdateValues<ForwarderTemplate>) {
+    checkTargets(body?.update?.targets);
+    return super.update(body);
+  }
+  public override async updateOne(id: number, body: Partial<ForwarderTemplate>) {
+    checkTargets(body?.targets);
+    return super.updateOne(id, body);
   }
 }

@@ -197,7 +197,7 @@ export class DeviceShadowManager {
         );
       })
       .catch((err) => {
-        console.error("Error logging device stream:", err);
+        console.error("Error logging device stream:", err.message);
       });
   }
 
@@ -210,7 +210,7 @@ export class DeviceShadowManager {
       const hb = await agent.create(payload);
       return hb;
     } catch (e) {
-      console.error("Error saving Heartbeat", e);
+      console.error("Error saving Heartbeat", (e as Error).message);
     }
     return null;
   }
@@ -260,7 +260,7 @@ export class DeviceShadowManager {
       }
       return await agent.create(payload);
     } catch (e) {
-      console.error("Error saving DeviceRegistration", e);
+      console.error("Error saving DeviceRegistration", (e as Error).message);
     }
     return null;
   }

@@ -45,7 +45,7 @@ export default class ParameterValueController extends EllipsiesController<Parame
       )) as ParameterValue;
       return record.toJSON();
     } catch (error) {
-      console.error("Error creating Parameter Value:", error);
+      console.error("Error creating Parameter Value:", (error as Error).message);
       throw new BadRequestError("Message and topic are required");
     }
   }

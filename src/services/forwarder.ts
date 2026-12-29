@@ -16,6 +16,7 @@ import {
 import { In } from "@similie/ellipsies";
 import fetch, { RequestInit } from "node-fetch";
 import { UUID, SimilieQuery } from "@similie/hyphen-command-server-types";
+import { reachesDevices } from "./commands";
 
 export function mqttTopicMatch(topic: string, pattern: string) {
   // supports + and # per MQTT rules
@@ -210,6 +211,11 @@ export class ForwarderService {
       target.payloadTemplate || [],
       ctx,
     );
+    // What the message holds is part of the topic, so it is only known now.
+    if (!topic || /[+#\0]/.test(topic) || reachesDevices(topic)) {
+      console.warn("Not forwarded, this topic isn't for other systems:", target.topicTemplate);
+      return { ...target, deliverables: undefined };
+    }
     target.deliverables = {
       topic,
       body: JSON.stringify(body),

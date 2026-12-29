@@ -135,7 +135,7 @@ node test/run.mjs                        # everything
 node test/run.mjs test/access.test.mjs   # one file
 ```
 
-They need Docker, and start a Postgres and Redis of their own. AWS, MQTT and Docker builds are stand-ins, so nothing reaches a real service or device. They refuse to run in a folder with a `.env`.
+They need Docker with the images `postgres:16-alpine`, `redis:7-alpine` and `python:3.11-slim`, and start a Postgres and Redis of their own. AWS, MQTT and Docker builds are stand-ins, so nothing reaches a real service or device. They refuse to run in a folder with a `.env`.
 
 ## 🗄️ Updating an existing install
 

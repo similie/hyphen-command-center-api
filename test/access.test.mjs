@@ -207,7 +207,6 @@ test("a manager looks after the forwarders of a device, and no others", async ()
     ["POST", "forwarders", forwarder(randomUUID(), "system")],
     ["POST", "forwarders", forwarder(undefined, undefined)],
     ["POST", "forwarders", forwarder(randomUUID(), "device")], // no such device
-    ["POST", "forwarders", { ...system, owner: device.id, ownedBy: "device" }], // replaces the system one
     ["POST", "forwarders", [forwarder(device.id, "device"), forwarder(randomUUID(), "system")]],
     ["PUT", `forwarders/${mine.id}`, { ownedBy: "system" }],
     ["PUT", `forwarders/${mine.id}`, { owner: system.owner }],
@@ -220,6 +219,8 @@ test("a manager looks after the forwarders of a device, and no others", async ()
     const res = await call(method, path, { as, body });
     assert.equal(res.status, 403, `${method} ${path} ${JSON.stringify(body)}: ${res.text}`);
   }
+  // It would take the place of the system's own.
+  assert.equal((await call("POST", "forwarders", { as, body: { ...system, owner: device.id, ownedBy: "device" } })).status, 400);
   const [row] = await sql(`select name, "owned_by" from forwarder where id = $1`, [system.id]);
   assert.deepEqual(row, { name: "f", owned_by: "system" });
   assert.equal((await call("DELETE", `forwarders/${mine.id}`, { as })).status, 200);
@@ -239,8 +240,9 @@ test("a manager saves and removes the values of a device's forwarder, and no oth
 
   // The form saves the values first and the new forwarder after them.
   assert.equal((await call("POST", "parameters", { as: MANAGER, body: parameter(randomUUID()) })).status, 200);
-  for (const body of [parameter(system.id), parameter(mine.id, "system"), parameter(undefined), { ...parameter(mine.id), id: theirs.json.id }])
+  for (const body of [parameter(system.id), parameter(mine.id, "system"), parameter(undefined)])
     assert.equal((await call("POST", "parameters", { as: MANAGER, body })).status, 403, JSON.stringify(body));
+  assert.equal((await call("POST", "parameters", { as: MANAGER, body: { ...parameter(mine.id), id: theirs.json.id } })).status, 400);
   assert.equal((await call("DELETE", `parameters/${theirs.json.id}`, { as: MANAGER })).status, 403);
   assert.equal((await call("DELETE", `parameters/${saved.json.id}`, { as: MANAGER })).status, 200);
 });

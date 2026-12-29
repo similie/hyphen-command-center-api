@@ -123,3 +123,37 @@ test("the steps of a template run in the order they were saved", async () => {
   assert.deepEqual([found.cab.way, found.bca.way, found.acb.way, found.gone.way], ["cab", "bca", "acb", "ba"]);
   assert.notDeepEqual(Object.keys(found.map12), Object.keys(found.map21), "the order of maps counts too");
 });
+
+test("a forwarder sends to other systems, not to devices", async () => {
+  const device = await createDevice();
+  const target = (topicTemplate) => ({ targets: [{ kind: "mqtt", topicTemplate }] });
+  const mine = await add("plain", "device", device.id);
+  for (const topic of ["Hy/Config/all", "Hy/Config/{device.identity}/Time", "Hy/Post/Function/x/restart/1", "Hy/Post/Variable/x/y", "$aws/things/x/shadow/update", "out/#", "out/+/x"]) {
+    const body = await forwarder("x", "device", device.id, target(topic));
+    for (const [method, path, sent] of [
+      ["POST", "forwarders", body],
+      ["PUT", `forwarders/${mine.id}`, target(topic)],
+      ["PUT", "forwarders", { query: { id: mine.id }, update: target(topic) }],
+      ["POST", "forwardtemplates", { name: "t", enabled: true, ...target(topic) }],
+    ]) {
+      const res = await call(method, path, { as: USER_MANAGER, body: sent });
+      assert.equal(res.status, 400, `${method} ${path} ${topic} -> ${res.status}`);
+    }
+  }
+  for (const topic of ["factory/Config/all", "hy/config", "HyOther/Config/x"]) assert.ok(await add("fine", "system", undefined, { ...target(topic), enabled: false }), topic);
+  await call("DELETE", `forwarders/${mine.id}`, { as: USER_MANAGER });
+});
+
+test("what a message holds can't turn the topic into one of a device", async () => {
+  const device = await createDevice();
+  const targets = ["{payload.to}", "Hy/{payload.part}/x", "out/tried/{device.identity}"].map((topicTemplate) => ({ kind: "mqtt", topicTemplate }));
+  const read = await make("decoders", { name: `read ${randomUUID()}`, codec: "return JSON.parse(payload).payload;" });
+  const one = await add("tricky", "device", device.id, { targets, template: await template([read.id]) });
+  const said = { payload: { to: `Hy/Post/Function/${device.identity}/restart/1`, part: "Config" } };
+  const found = await sends(device, said);
+  const topics = everything.filter((c) => c.what === "published").map((c) => c.detail.topic);
+  assert.deepEqual(topics.filter((t) => !t.startsWith("out/")), []);
+  assert.deepEqual(found[0]?.message, said.payload, "the message was read");
+  assert.equal(found.length, 1, "the others are still sent, once");
+  await call("DELETE", `forwarders/${one.id}`, { as: USER_MANAGER });
+});

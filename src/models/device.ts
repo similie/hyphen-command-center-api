@@ -29,6 +29,7 @@ import IdentityCertificates from "./certificate";
 import SourceRepository from "./repository";
 import { DeviceSensor, Sensor } from "./sensor";
 import { giveCommand } from "src/services/commands";
+import { isId } from "src/services/check";
 import {
   FIRMWARE_KEY_MINUTES,
   signFirmwareKey,
@@ -370,6 +371,7 @@ export class Device extends EllipsiesBaseModelUUID {
     body: { deviceId: string; buildId: string; host: string },
     user: any,
   ) {
+    await this.checkBuild(body.deviceId, body.buildId);
     const url = new URL(body.host);
     const { nonce, timestamp } = generateNonceAndTimestamp();
     // The device couldn't download anything after that.
@@ -397,12 +399,24 @@ export class Device extends EllipsiesBaseModelUUID {
     return deviceConfig;
   }
 
+  /** Both become part of a path, so only an id and a device we know will do. */
+  private static async checkBuild(identity: string, buildId: string) {
+    if (
+      !isId(buildId) ||
+      typeof identity !== "string" ||
+      !/^[\w][\w.:-]*$/.test(identity) ||
+      !(await this.existsBy({ identity }))
+    ) {
+      throw new BadRequestError("There is no such device or build");
+    }
+  }
+
   public static async getBuildArtifacts(
     deviceId: string,
     buildId: string,
     res: ExpressResponse,
   ) {
-    // Implement logic to retrieve the artifact for the given buildId
+    await this.checkBuild(deviceId, buildId);
     const hostBuildRoot =
       process.env.HOST_BUILDS_PATH || path.join(os.tmpdir(), "similie-builds");
     const zipPath = path.join(
@@ -453,9 +467,9 @@ export class Device extends EllipsiesBaseModelUUID {
     buildId: string,
     res: ExpressResponse,
   ) {
+    await this.checkBuild(deviceId, buildId);
     const hostBuildRoot =
       process.env.HOST_BUILDS_PATH || path.join(os.tmpdir(), "similie-builds");
-    console.log("Body Parameters:", { deviceId, buildId });
     const zipPath = path.join(hostBuildRoot, buildId, `${deviceId}.zip`);
 
     console.log(`🔍 Looking for OTA build artifact at ${zipPath}...`);
@@ -726,20 +740,15 @@ export class Device extends EllipsiesBaseModelUUID {
     }
   }
 
-  public static async buildCertificateForDevice(
-    search: Partial<Device>,
-  ): Promise<Device[]> {
-    const agent = new QueryAgent<Device>(Device, { where: search });
-    const devices = (await agent.getObjects()) as Device[];
-    if (!devices || devices.length === 0) {
-      throw new Error("Device not found");
+  public static async renewCertificate(id: unknown): Promise<Device> {
+    const device = isId(id) ? await this.findOneBy({ id: id as UUID }) : null;
+    if (!device) {
+      throw new BadRequestError("There is no such device");
     }
-    for (const device of devices) {
-      await CertificateManager.instance.terminateCertificate(device.identity);
-      await CertificateManager.instance.provisionDeviceCertificate(device);
-      await RedisCache.set(this.deviceCacheId(device.identity), device, 86400); // Cache for 24 hours
-    }
-    return devices;
+    await CertificateManager.instance.terminateCertificate(device.identity);
+    await CertificateManager.instance.provisionDeviceCertificate(device);
+    await RedisCache.set(this.deviceCacheId(device.identity), device, 86400); // Cache for 24 hours
+    return device;
   }
 
   public static async destroyDevice(device: Device): Promise<void> {

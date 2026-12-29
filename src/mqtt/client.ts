@@ -112,13 +112,14 @@ export class MqttClientManager {
       this.serviceRunner.connected = false;
     });
 
-    this.client.on("message", (topic, payload) => {
-      console.log(`📩 [${topic}] ${payload.toString()}`);
-
-      this.serviceRunner.addToQueue(topic, payload);
-    });
+    this.client.on("message", (topic, payload) => this.received(topic, payload));
 
     return this.client;
+  }
+
+  static received(topic: string, payload: Buffer) {
+    console.log(`📩 [${topic}] ${payload.length} bytes`);
+    this.serviceRunner.addToQueue(topic, payload as Buffer<ArrayBufferLike>);
   }
 
   static getClient() {

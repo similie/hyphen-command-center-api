@@ -36,7 +36,7 @@ export type ForwarderDeliverables = {
 
 export type MqttTarget = {
   kind: ForwarderTargetKind.MQTT;
-  topicTemplate: string; // e.g. "/Hy/Config/{context.device.identity}/time"
+  topicTemplate: string; // e.g. "factory/{device.identity}/readings"
   qos?: 0 | 1 | 2;
   retain?: boolean;
   payloadTemplate?: string[] | UUID[]; // optional template to override final payload body
@@ -57,7 +57,7 @@ export type ForwarderTarget = MqttTarget | HttpTarget;
 
 export type MqttTargetTemplate = {
   kind: ForwarderTargetKind.MQTT;
-  topicTemplate: string; // e.g. "/Hy/Config/{context.device.identity}/time"
+  topicTemplate: string; // e.g. "factory/{device.identity}/readings"
   payloadTemplate?: ParameterToForwardValue[]; // optional template to override final payload body
 };
 

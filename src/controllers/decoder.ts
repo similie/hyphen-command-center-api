@@ -40,7 +40,6 @@ export default class DecoderController extends EllipsiesController<Decoder> {
       uid: generateUniqueUUID(),
       device,
     });
-    console.log("Decoder results:", results);
     return { results };
   }
 
@@ -50,7 +49,6 @@ export default class DecoderController extends EllipsiesController<Decoder> {
   ): Promise<{ ok: boolean }> {
     const json = JSON.parse(req.query.where || ({} as any));
     const { name } = json;
-    console.log("Checking decoder name:", req.query);
     if (!name || typeof name !== "string") {
       return { ok: false };
     }

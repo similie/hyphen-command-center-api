@@ -165,10 +165,8 @@ export class DeviceController extends EllipsiesController<Device> {
   }
 
   @Post("/invalidate-certificate")
-  public async rebuildCertificate(
-    @Body() body: Partial<Device>,
-  ): Promise<Device[]> {
-    return Device.buildCertificateForDevice(body);
+  public async rebuildCertificate(@Body() body: { id: string }): Promise<Device[]> {
+    return [await Device.renewCertificate(body.id)];
   }
 
   @Get("/sensor/:id")
@@ -224,9 +222,6 @@ export class DeviceController extends EllipsiesController<Device> {
     @Param("buildId") buildId: string,
     @Res() res: ExpressResponse,
   ): Promise<ExpressResponse> {
-    console.log(
-      `Getting OTA update for device ${deviceId} and build ${buildId}`,
-    );
     return Device.getDevicesForOtaUpdate(deviceId, buildId, res);
   }
 
@@ -235,7 +230,6 @@ export class DeviceController extends EllipsiesController<Device> {
     @Body() body: { deviceId: string; buildId: string; host: string },
     @Req() req: ExpressRequest,
   ): Promise<DeviceConfig> {
-    console.log("Creating OTA Update for device:", body, req.user);
     return await Device.generateDeviceOTAConfig(body, req.user);
   }
 
