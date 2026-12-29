@@ -150,7 +150,10 @@ describe("sensors on devices", { concurrency: 8 }, () => {
     await added(device, coming);
     const before = (await listed(device)).sensors.find((s) => s.relation.key === here.identity).relation.id;
     await reports(device, [here.identity, found.identity, "", "unknown:4"]);
-    await until("the list is taken over", async () => !(await keys(device)).includes(gone.identity));
+    await until("the list is taken over", async () => {
+      const now = await keys(device);
+      return !now.includes(gone.identity) && now.includes(found.identity);
+    });
     assert.deepEqual(await keys(device), [here.identity, coming.identity, found.identity].sort());
     assert.equal((await listed(device)).sensors.find((s) => s.relation.key === here.identity).relation.id, before, "nothing is made again");
     // Something that isn't a list changes nothing.
