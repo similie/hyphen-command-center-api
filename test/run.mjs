@@ -13,6 +13,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { door } from "./support/door.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 if (existsSync(join(root, ".env"))) {
@@ -76,6 +77,7 @@ try {
     return true;
   });
 
+  const redis = await door(redisPort);
   const [port, control] = [await freePort(), await freePort()];
   const secret = "test-only-secret-test-only-secret-0123456789";
   const builds = join(home, "builds");
@@ -90,7 +92,7 @@ try {
       DB_USER: "postgres",
       DB_PASSWORD: "test",
       DB_DATABASE: "hyphen_api",
-      REDIS_CONFIG_URL: `redis://127.0.0.1:${redisPort}/1`,
+      REDIS_CONFIG_URL: `redis://127.0.0.1:${redis.port}/1`,
       SERVICE_PORT: String(port),
       TEST_CONTROL_PORT: String(control),
       HOST_BUILDS_PATH: builds,
@@ -118,7 +120,7 @@ try {
 
   const files = process.argv.slice(2);
   const list = files.length ? files : globSync("test/*.test.mjs", { cwd: root }).sort();
-  const stack = { api: `http://127.0.0.1:${port}/api/v2/`, control: `http://127.0.0.1:${control}`, redis: `redis://127.0.0.1:${redisPort}/1`, secret, builds, dbPort };
+  const stack = { api: `http://127.0.0.1:${port}/api/v2/`, control: `http://127.0.0.1:${control}`, redis: `redis://127.0.0.1:${redisPort}/1`, redisDoor: redis.control, secret, builds, dbPort };
   code = await new Promise((resolve) =>
     spawn(process.execPath, ["--test", "--test-concurrency=1", ...list], {
       cwd: root,

@@ -10,6 +10,7 @@ import {
   RedisCache,
   verifyTokenValidity,
 } from "@similie/hyphen-command-server-types";
+import { soon } from "../services/redis-outage";
 
 /**
  * Command Center ends a person's sessions by writing the time, in milliseconds,
@@ -22,7 +23,7 @@ const sessionEnded = async (session: {
   issued?: number;
 }) => {
   const key = `session-valid-after:${session.uid}`;
-  const validAfter = Number((await RedisCache.get(key)) ?? 0);
+  const validAfter = Number((await soon(RedisCache.get(key))) ?? 0);
   return (session.issued ?? session.iat * 1000) < validAfter;
 };
 

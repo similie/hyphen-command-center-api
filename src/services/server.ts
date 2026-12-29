@@ -12,10 +12,12 @@ import { allowOrigins } from "../middleware/origins";
 import { hideDatabaseDetails } from "./errors";
 import { checkSettings } from "./settings";
 import { checkTables, databaseSettings } from "./tables";
+import { surviveOutages } from "./redis-outage";
 
 export const startServer = async () => {
   checkSettings();
   hideDatabaseDetails();
+  surviveOutages();
   const routePrefix =
     process.env.API_SERVICE_ROUTES || COMMON_API_SERVICE_ROUTES;
   const servicePort = process.env.SERVICE_PORT
