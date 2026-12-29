@@ -21,7 +21,7 @@ export const startServer = async () => {
   checkSettings();
   hideDatabaseDetails();
   surviveOutages();
-  loadServices();
+  await loadServices();
   const routePrefix =
     process.env.API_SERVICE_ROUTES || COMMON_API_SERVICE_ROUTES;
   const servicePort = process.env.SERVICE_PORT

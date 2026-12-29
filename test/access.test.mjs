@@ -77,7 +77,7 @@ const TABLE = {
   ...generated("deviceprofiles", VISITOR, USER_MANAGER, none(...RAW)),
   ...generated("forwarders", MANAGER, USER_MANAGER),
   ...generated("flows", MANAGER, USER_MANAGER, {
-    ...Object.fromEntries(["GET /live", "GET /:id/live", "GET /lost"].map((route) => [route, MANAGER])),
+    ...Object.fromEntries(["GET /live", "GET /:id/live", "GET /lost", "GET /templates"].map((route) => [route, MANAGER])),
     ...Object.fromEntries(["check", ":id/publish", "messages", "try", "again", "drop", ":id/past", ":id/past/count", ":id/past/stop"].map((route) => [`POST /${route}`, USER_MANAGER])),
     ...NO_LISTS,
   }),

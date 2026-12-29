@@ -18,6 +18,7 @@ import { runCode } from "src/services/flows/box";
 import { forgetOld, lookEverywhere } from "src/services/flows/line";
 import { runFlow } from "src/services/flows/run";
 import { addService, checkService } from "src/services/flows/services";
+import { readTemplate } from "src/services/flows/templates";
 import { startFlows } from "src/services/flows/work";
 import { checkProblems, startProblemCheck } from "src/services/problem-check";
 
@@ -170,9 +171,11 @@ createServer(async (req, res) => {
     }
     if (url.pathname === "/forget-finished") return answer(await (DeviceShadowManager.get as any).forgetFinished());
     if (url.pathname === "/run-flow") return answer(await runOnce(JSON.parse(body)));
-    if (url.pathname === "/check-service") {
+    if (url.pathname === "/check-service" || url.pathname === "/check-template") {
+      const check = url.pathname === "/check-service" ? checkService : readTemplate;
       try {
-        return answer(checkService(JSON.parse(body)) ?? { fine: true });
+        await check(JSON.parse(body));
+        return answer({ fine: true });
       } catch (e: any) {
         return answer({ reason: e.message });
       }

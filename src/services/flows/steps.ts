@@ -140,7 +140,7 @@ const fields: StepKind = {
     }
     const names = renames.map(({ to }) => to).filter((to) => !isEmpty(to));
     for (const twice of new Set(names.filter((one, i) => names.indexOf(one) !== i))) {
-      warn("same_name", { name: String(twice), setting: "rename" });
+      warn("shared_name", { name: String(twice), setting: "rename" });
     }
   },
   run(settings, { item, meaning, warn }) {

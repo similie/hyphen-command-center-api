@@ -11,7 +11,7 @@ import {
   Res,
 } from "@similie/ellipsies";
 import { Connection, Flow, FlowDelivery, FlowRun, FlowVersion } from "../models";
-import type { FlowCheck, FlowLive, FlowLost, FlowSummary, FlowTrial, Service, StoredMessage } from "../models/types";
+import type { FlowCheck, FlowLive, FlowLost, FlowSummary, FlowTemplate, FlowTrial, Service, StoredMessage } from "../models/types";
 import { type Again, again, drop } from "../services/flows/again";
 import { allLive, liveOf } from "../services/flows/live";
 import { lostOnes } from "../services/flows/lost";
@@ -25,6 +25,7 @@ import {
 } from "../services/flows/manage";
 import { countPast, sendPast, stopPast } from "../services/flows/past";
 import { allServices } from "../services/flows/services";
+import { allTemplates } from "../services/flows/templates";
 import { messagesFor, tryFlow } from "../services/flows/try";
 import { CheckedController } from "./checked";
 
@@ -35,6 +36,12 @@ export class FlowController extends CheckedController<Flow> {
   }
   protected override check(values: Partial<Flow>, ids?: string[]) {
     return checkFlow(values, ids);
+  }
+
+  /** Drawings to start from. */
+  @Get("/templates")
+  public async templates(): Promise<FlowTemplate[]> {
+    return allTemplates();
   }
 
   /** What isn't right yet in a drawing, saved or not. */

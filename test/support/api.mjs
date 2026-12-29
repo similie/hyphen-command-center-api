@@ -56,6 +56,7 @@ export const forgetFinished = () => control("/forget-finished", {});
 /** One message through a flow that isn't saved. Nothing leaves. */
 export const runFlow = (values) => control("/run-flow", values);
 export const checkService = (service) => control("/check-service", service);
+export const checkTemplate = (template) => control("/check-template", template);
 /** So long it takes until a step remembers something. */
 export const slowMemory = (ms) => control("/slow-memory", { ms });
 /** What happens every minute and every hour. */

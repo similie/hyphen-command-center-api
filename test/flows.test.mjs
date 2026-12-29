@@ -487,8 +487,17 @@ test("two copies of Hyphen share the work: each message once, and in order", { t
   const extra = { format: 1, name: "extra", title: "Extra", actions: [{ name: "a", title: "A", request: { method: "POST", url: "https://extra.example/" } }] };
   writeFileSync(join(folder, "extra.json"), JSON.stringify(extra));
   writeFileSync(join(folder, "broken.json"), JSON.stringify({ ...extra, name: "broken", actions: [] }));
+  const templates = mkdtempSync(join(tmpdir(), "hyphen-templates-"));
+  const start = (connection, more) => ({ format: 1, name: connection, title: connection, document: draw([step("send", { connection, action: "a" })]), ...more });
+  for (const [file, content] of Object.entries({
+    fine: start("extra"), // from the other folder
+    twice: start("extra", { title: "Second" }),
+    unknown: start("fax"),
+    place: start("extra", { name: "place", document: draw([step("send", { connection: "extra", action: "a" })], { from: { kind: "site", id: randomUUID() } }) }),
+    more: start("extra", { name: "more", secrets: {} }),
+  })) writeFileSync(join(templates, `${file}.json`), JSON.stringify(content));
   const ports = await Promise.all([1, 2].map(() => new Promise((resolve) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); }); })));
-  const second = spawn(process.execPath, ["node_modules/tsx/dist/cli.mjs", "test/support/serve.ts"], { env: { ...stack.env, HYPHEN_CONNECTIONS: folder, SERVICE_PORT: String(ports[0]), TEST_CONTROL_PORT: String(ports[1]) }, stdio: "ignore", detached: true });
+  const second = spawn(process.execPath, ["node_modules/tsx/dist/cli.mjs", "test/support/serve.ts"], { env: { ...stack.env, HYPHEN_CONNECTIONS: folder, HYPHEN_TEMPLATES: templates, SERVICE_PORT: String(ports[0]), TEST_CONTROL_PORT: String(ports[1]) }, stdio: "ignore", detached: true });
   const control = `http://127.0.0.1:${ports[1]}`;
   try {
     for (let i = 0; ; i++) {
@@ -498,6 +507,8 @@ test("two copies of Hyphen share the work: each message once, and in order", { t
     }
     const services = await fetch(`http://127.0.0.1:${ports[0]}/api/v2/connections/services`, { headers: { authentication: `Bearer ${session(MANAGER)}` } });
     assert.deepEqual((await services.json()).map(({ name }) => name), ["extra", "mqtt", "notebook", "parabl", "web"], "with the one from the folder, without the broken one");
+    const starts = await fetch(`http://127.0.0.1:${ports[0]}/api/v2/flows/templates`, { headers: { authentication: `Bearer ${session(MANAGER)}` } });
+    assert.deepEqual((await starts.json()).map(({ name, title }) => [name, title]), [["extra", "extra"], ["parabl", "Readings to Parabl"]], "without those that can't work here");
     const connection = await web();
     const site = await make("sites", { name: "S", timezone: "UTC" });
     const devices = await Promise.all([1, 2, 3, 4, 5].map(() => createDevice({ site: site.id })));
@@ -521,6 +532,6 @@ test("two copies of Hyphen share the work: each message once, and in order", { t
     await call("DELETE", `flows/${flow.id}`, { as: USER_MANAGER });
   } finally {
     process.kill(-second.pid, "SIGKILL");
-    rmSync(folder, { recursive: true });
+    for (const made of [folder, templates]) rmSync(made, { recursive: true });
   }
 });

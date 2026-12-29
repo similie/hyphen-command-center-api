@@ -86,7 +86,7 @@ describe("a drawing", () => {
   test("two fields with one name are a warning, not a problem", async () => {
     const fields = step("fields", { in: ["payload*"], rename: [{ from: "vwc", to: "vwc" }, { from: "vwc_1", to: "vwc" }] });
     const { problems, warnings } = await check(drawing([fields, sending(await web())]));
-    assert.deepEqual([problems, short(warnings)], [[], ["fields same_name"]]);
+    assert.deepEqual([problems, short(warnings)], [[], ["fields shared_name"]]);
     assert.match(warnings[0].text, /"vwc"/);
   });
   test("code with a mistake says on which line, and isn't run", async () => {

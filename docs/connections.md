@@ -73,6 +73,36 @@ The server can reach machines that people can't, such as its database. That is w
 its network are refused, until an admin allows one on the connection: `PUT /connections/{id}/inside`
 with `{ "addresses": ["192.168.1.20:1880"] }`.
 
+## A drawing to start from
+
+A template is a drawing that somebody can take, such as `src/templates/parabl.json`. Command Center
+offers it under "Create a flow", asks for the connections that it needs, and opens it on a trial.
+Put your own in a folder and name that folder in `HYPHEN_TEMPLATES`.
+
+```json
+{
+  "format": 1,
+  "name": "warm-to-weather",
+  "title": "Warm readings to Weather",
+  "about": "Only what is above 25 degrees",
+  "notes": "For the notes of the flow",
+  "document": {
+    "format": 1,
+    "start": { "from": { "kind": "everything" }, "topics": ["Hy/Post/Black"] },
+    "steps": [
+      { "id": "warm", "kind": "condition", "settings": { "match": "all", "tests": [{ "value": "{{ message.payload.t }}", "is": "above", "than": 25 }] } },
+      { "id": "report", "kind": "send", "settings": { "connection": "weather", "action": "report", "values": { "value": "{{ message.payload.t }}" } } }
+    ],
+    "wires": [{ "from": "start", "to": "warm" }, { "from": "warm", "out": "yes", "to": "report" }]
+  }
+}
+```
+
+`document` is the `draft` of a flow, so you can draw it first and take it from `GET /flows/{id}`. Two
+things are different: `connection` is the name of a service, and it starts from `everything`, because
+a site, a device or a highlight is of one install only. Steps that use the same service share a
+connection. A template that couldn't run is left out when the API starts, and the log says why.
+
 ## With code, for a database for example
 
 A package from `HYPHEN_MODULES` adds the same description, without `request` or `publish`, together

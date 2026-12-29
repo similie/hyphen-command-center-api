@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "name": "parabl",
+  "title": "Readings to Parabl",
+  "about": "Sends the readings of HyphenOS devices to Parabl, with the names it knows",
+  "notes": "HyphenOS sends short names, such as t. This flow writes them as Parabl knows them, such as temperature. All other fields stay as they are.",
+  "document": {
+    "format": 1,
+    "start": { "from": { "kind": "everything" }, "topics": ["Hy/Post/Black"] },
+    "steps": [
+      {
+        "id": "names",
+        "kind": "fields",
+        "title": "Names for Parabl",
+        "settings": {
+          "in": ["payload*"],
+          "others": "keep",
+          "rename": [
+            { "from": "sol", "to": "solar" },
+            { "from": "pre", "to": "precipitation" },
+            { "from": "s", "to": "strikes" },
+            { "from": "s_d", "to": "strike_distance" },
+            { "from": "ws", "to": "wind_speed" },
+            { "from": "wd", "to": "wind_direction" },
+            { "from": "gws", "to": "gust_wind_speed" },
+            { "from": "wsn", "to": "wind_speed_north" },
+            { "from": "wse", "to": "wind_speed_east" },
+            { "from": "t", "to": "temperature" },
+            { "from": "a_p", "to": "atmospheric_pressure" },
+            { "from": "p", "to": "pressure" },
+            { "from": "h", "to": "humidity" },
+            { "from": "hst", "to": "humidity_sensor_temperature" },
+            { "from": "x", "to": "x_orientation" },
+            { "from": "y", "to": "y_orientation" },
+            { "from": "vwc_1", "to": "vwc" },
+            { "from": "vwc_2", "to": "vwc_1" },
+            { "from": "s_t", "to": "soil_temp" },
+            { "from": "s_t_1", "to": "soil_temp" },
+            { "from": "s_t_2", "to": "soil_temp_1" },
+            { "from": "wl", "to": "hydrometric_level" },
+            { "from": "wl_pw", "to": "hydrometric_level" },
+            { "from": "dist", "to": "hydrometric_level" },
+            { "from": "dist_0", "to": "hydrometric_level" },
+            { "from": "dist_1", "to": "hydrometric_level" },
+            { "from": "bat", "to": "bat_percent" },
+            { "from": "b_v", "to": "battery_voltage" },
+            { "from": "s_v", "to": "photovoltaic_voltage" },
+            { "from": "b_c_flow", "to": "c_flow" },
+            { "from": "b_t_flow", "to": "t_flow" },
+            { "from": "b_c_flow_0", "to": "c_flow_0" },
+            { "from": "b_t_flow_0", "to": "t_flow_0" },
+            { "from": "b_c_flow_1", "to": "c_flow_1" },
+            { "from": "b_t_flow_1", "to": "t_flow_1" }
+          ]
+        }
+      },
+      {
+        "id": "parabl",
+        "kind": "send",
+        "settings": { "connection": "parabl", "action": "send-readings", "values": {} }
+      }
+    ],
+    "wires": [{ "from": "start", "to": "names" }, { "from": "names", "to": "parabl" }]
+  }
+}

@@ -86,6 +86,7 @@ It answers on port 1612, and makes its tables in an empty database by itself.
 | `SERVICE_PORT`, `API_SERVICE_ROUTES` | Optional, `1612` and `/api/v2/` |
 | `HYPHEN_MODULES` | Optional. Packages with modules to load, separated by commas |
 | `HYPHEN_CONNECTIONS` | Optional. A folder with descriptions of services that flows can use, see [docs/connections.md](docs/connections.md) |
+| `HYPHEN_TEMPLATES` | Optional. A folder with flows to start from, see [docs/connections.md](docs/connections.md) |
 | `FLOW_HISTORY_DAYS` | Optional, 7. How long what went through a flow is kept. What didn't arrive stays 30 days |
 
 The settings of the camera module are in `env.example`.
@@ -132,6 +133,7 @@ reaches a real service or device. They refuse to run in a folder with a `.env`.
 | `src/models` | The tables |
 | `src/services` | The work: messages, commands, forwarders, flows, problems, firmware |
 | `src/connections` | The services that flows can use, one JSON file each |
+| `src/templates` | Flows to start from, one JSON file each |
 | `src/migrations` | What an existing database needs when a model changes |
 | `build-system` | The image that builds firmware |
 | `test` | The tests |

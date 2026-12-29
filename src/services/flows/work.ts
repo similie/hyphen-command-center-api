@@ -20,6 +20,7 @@ import { type Outcome, runFlow, type Stuck, type Tools } from "./run";
 import { actionOf, serviceOf } from "./services";
 import { MOST_ITEMS } from "./steps";
 import { contentOf, isFor, sensorsOf, storedContent } from "./stored";
+import { loadTemplates } from "./templates";
 
 /** Takes messages into flows, and brings what they send to where it goes. */
 
@@ -357,6 +358,7 @@ const EVERYWHERE = "flow-everywhere";
 const OLD = "flow-old";
 
 export const startFlows = async () => {
+  await loadTemplates();
   workOn("flow_run", 10, nextRun);
   workOn("flow_delivery", 20, nextDelivery);
   QueueManager.get.worker(EVERYWHERE, (job: JobValue) => (job.name === OLD ? forgetOld() : lookEverywhere()));

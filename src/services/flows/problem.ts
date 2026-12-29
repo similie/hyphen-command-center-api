@@ -23,6 +23,7 @@ const TEXTS = {
   no_connection: () => "Choose a connection",
   no_action: () => "Choose what to do with this connection",
   same_name: ({ name }) => `Several fields become "${name}". The last one in the message wins, and the others are lost.`,
+  shared_name: ({ name }) => `Several fields can become "${name}". When a message has more than one of them, only the last one is kept.`,
   code: ({ reason, line }) => (line ? `Line ${line}: ${reason}` : String(reason)),
   topic_devices: ({ topic }) => `Devices listen to "${topic}". A flow can't send commands.`,
   topic_ours: ({ topic }) => `Hyphen listens to "${topic}" itself, so this message would come back`,

@@ -12,6 +12,20 @@ export type FlowDocument = {
   layout?: Record<string, { x: number; y: number }>;
 };
 
+/**
+ * A drawing to start from, as a JSON file in `src/templates` or in the folder
+ * of `HYPHEN_TEMPLATES`. A `connection` in it is the name of a service.
+ */
+export type FlowTemplate = {
+  format: 1;
+  name: string;
+  title: string;
+  about?: string;
+  /** For the notes of the flow. */
+  notes?: string;
+  document: FlowDocument;
+};
+
 export const FLOW_SOURCES = ["everything", "site", "profile", "device", "sensor"] as const;
 export type FlowStart = {
   from: { kind: (typeof FLOW_SOURCES)[number]; id?: string };

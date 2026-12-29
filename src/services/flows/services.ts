@@ -1,6 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   FIELD_KINDS,
   SIGN_INS,
@@ -10,6 +7,7 @@ import {
   type SignIn,
 } from "../../models/types";
 import { isObject } from "../objects";
+import { readFolders } from "./folders";
 import { parsePath, references } from "./values";
 
 /**
@@ -151,26 +149,8 @@ export const addService = (service: Service, work: Work = {}) => {
   known.set(service.name, { service, work });
 };
 
-const readFolder = (folder: string) => {
-  for (const file of readdirSync(folder).filter((name) => name.endsWith(".json")).sort()) {
-    try {
-      addService(JSON.parse(readFileSync(join(folder, file), "utf8")));
-    } catch (error) {
-      console.error(`Left out the connection ${file}: ${(error as Error).message}`);
-    }
-  }
-};
-export const loadServices = () => {
-  if (known.size) return;
-  readFolder(fileURLToPath(new URL("../../connections", import.meta.url)));
-  const { HYPHEN_CONNECTIONS } = process.env;
-  if (!HYPHEN_CONNECTIONS) return;
-  try {
-    readFolder(HYPHEN_CONNECTIONS);
-  } catch (error) {
-    console.error(`Could not read HYPHEN_CONNECTIONS: ${(error as Error).message}`);
-  }
-};
+export const loadServices = () =>
+  readFolders({ ours: "connections", setting: "HYPHEN_CONNECTIONS", what: "connection" }, (service) => addService(service));
 
 export const allServices = () =>
   [...known.values()].map(({ service }) => service).sort((a, b) => a.title.localeCompare(b.title));
