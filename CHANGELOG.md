@@ -8,8 +8,8 @@ Needs an update of the database: make a backup and run `npm run migrate`. It add
 
 ### Features
 
-* Flows: a message from a device goes through steps and on to one or more places. Through the API for now, the drawing board comes next
-* Each destination of a flow is tried again by itself, and what doesn't arrive can be sent again
+* Flows: a message from a device goes through steps and on to one or more places. People draw them in Command Center
+* Each destination of a flow is tried again by itself, and what doesn't arrive can be sent again through the API
 * Drafts and published versions, and a way back to an earlier one
 * Connections, with what signs in there encrypted. A service is described in a JSON file, see `docs/connections.md`
 * Code in a flow runs in a closed box, with the new package `quickjs-emscripten`
