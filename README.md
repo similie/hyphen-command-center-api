@@ -1,103 +1,60 @@
-# 🌐 Hyphen Command Center API
+# Hyphen Command Center API
 
-**Hyphen Command Center API** is the backend service of the **Hyphen ecosystem** —  
-Similie's open, extensible infrastructure for IoT device management, firmware builds,  
-and secure real-time communication through MQTT.
+The part of Hyphen that talks to devices. It takes in what they send, passes commands on, builds
+their firmware and hands measurements to your own systems. Hyphen is an open platform by
+[Similie](https://similie.com) for fleets of devices that measure things: weather stations, water
+levels, or whatever you connect.
 
-It is built on top of [**Ellipsies**](https://github.com/similie/ellipsies) —  
-Similie's TypeScript framework for service orchestration using **TypeORM**, **routing-controllers**,  
-and **dependency injection** — enabling fast, modular, production-grade microservices.
+People use it through [Hyphen Command Center](https://github.com/similie/hyphen-command-center), the
+web app. To run the two together, start with the Docker Compose file over there.
 
----
+## What it does
 
-## 🧭 Overview
+- **Devices:** registers them, gives each its own certificate, and keeps what they send
+- **Commands:** asks a device for a value or gives it an order, and keeps the outcome: answered, refused or no answer
+- **Sites, sensors and highlights:** where devices are, what is connected to which pin, and which values matter. You decide what a value means; nothing is tied to one make of device
+- **Problems:** a device that is silent, low on battery or losing its signal, from when it starts until it ends. Hyphen looks at the health of devices, not at what they measure
+- **Firmware:** builds it from your repository in a container of its own, for an update over the air or over USB
+- **Forwarders:** send measurements on over HTTP or MQTT, for the whole fleet, a site, a sensor or one device
+- **Visits:** what somebody checked and changed next to a device, from the phone app
 
-The Hyphen Command Center API acts as the **control plane** for connected devices.  
-It manages:
-
-- Device registration, telemetry, and command routing
-- Secure MQTT communication (AWS IoT Core or alternative brokers)
-- Firmware build orchestration through isolated Docker build containers
-- Payload forwarding to subscribed services
-- Authentication, authorization, and configuration lifecycle
-
-This API is designed to integrate directly with:
-
-- 🖥️ [**Hyphen Command Center (Frontend UI)**](https://github.com/similie/hyphen-command-center) —  
-  SvelteKit-based interface for managing devices, builds, and operations
-- 🔌 [**Hyphen Connect**](https://github.com/similie/hyphen-connect) —  
-  The ESP32-compatible firmware client library that allows embedded systems to connect securely
-
----
-
-## 🧱 Architecture
-
-                    ┌────────────────────────┐
-                    │   Hyphen Command UI    │
-                    │ (SvelteKit Frontend)   │
-                    └──────────┬─────────────┘
-                               │
-                  REST / SSE   │
-                               ▼
-                   ┌──────────────────────────┐
-                   │ Hyphen Command Center API│
-                   │  (Node.js / Express)     │
-                   │                          │
-                   │ • Auth / Identity        │
-                   │ • Device Registry        │
-                   │ • MQTT Integration       │
-                   │ • Job Queue (BullMQ)     │
-                   │ • Forwarders / Streams   │
-                   └──────────┬───────────────┘
-                              │
-                              ▼
-                ┌──────────────────────────────┐
-                │ PostgreSQL / TimescaleDB     │
-                │ (Ellipsies ORM Schema)       │
-                └──────────────────────────────┘
-                              │
-                              ▼
-                ┌──────────────────────────────┐
-                │ MQTT Broker (AWS IoT Core)   │
-                │   + Leader Election via Redis│
-                └──────────────────────────────┘
-
----
+## How it fits together
 
 ```mermaid
 flowchart TD
-  CC["Hyphen Command Center (Web UI)"] <--> API["Hyphen Command Center API"]
-  API <--> Ellipsies["Ellipsies (Orchestration & Workflow Engine)"]
-  API <--> MQTT["MQTT Broker + Certificate Authority"]
-  MQTT <--> OS["HyphenOS (Device Runtime)"]
-  OS --> Sensors["Sensors / Actuators"]
-  CC --> Forwarders["Forwarders / Decoders"]
-  Forwarders --> External["External Systems / Data Pipelines"]
+  CC["Command Center"] <--> API["Command Center API (this repository)"]
+  API <--> MQTT["AWS IoT Core"]
+  MQTT <--> Devices["Devices"]
+  API --> Build["Firmware builder, in Docker"]
+  API --> Others["Your own systems, through forwarders"]
+  API --- DB[("PostgreSQL and Redis")]
 ```
 
-## ⚡ Features
+It is written in TypeScript on [Ellipsies](https://github.com/similie/ellipsies), our framework
+around TypeORM and routing-controllers. Several copies can run side by side: one of them listens to
+the devices at a time, and another takes over when it stops.
 
-- **Devices:** register them, read what they send, ask for a value or give them a command. Every command is kept with its outcome: answered, refused or no answer
-- **Sites, sensors and highlights:** where devices are, what is connected to which pin, and which values matter to you. You decide what a value means; nothing is tied to one make of device
-- **Problems:** a device that is silent, low on battery or losing its signal, from when it starts until it ends. Hyphen looks at the health of devices, not at what they measure
-- **Firmware:** builds in a Docker container of their own, for an update over the air or over USB
-- **Forwarders:** send what devices measure to other services, for one device, a site or a sensor
-- **Visits:** what somebody checked and changed next to a device, from the phone app
-- **MQTT:** several copies of the API can run side by side. One of them listens at a time, and another takes over when it stops
-- **Access:** one table says which role may use which route (`src/middleware/access.ts`)
-- **Modules:** add your own service with a package, see `@similie/hyphen-command-server-types`
+### What a device sends
 
----
+Any device that speaks MQTT can take part. [HyphenOS](https://github.com/similie/hyphen-os) and
+[Hyphen Connect](https://github.com/similie/hyphen-connect) do all of this for you. Messages are JSON
+and name the device in `device`, `id` or the topic.
 
-## 🧰 Prerequisites
+| Topic | What it is for |
+| --- | --- |
+| `Hy/Post/Register/{identity}` | A device says which functions and variables it has |
+| `Hy/Post/Heartbeat/{identity}` | Its health: battery, signal, how long it has been running |
+| `Hy/Post/{anything}/{identity}` | Measurements |
+| `Hy/Post/Function/{identity}/{name}/{request}` | An order to a device |
+| `Hy/Post/Function/Result/{identity}/{name}/{request}` | Its answer. The same with `Variable` to ask for a value |
+| `Hy/Config/…` | The time, sensors and firmware updates |
 
-- [Node.js 24](https://nodejs.org) and [pnpm](https://pnpm.io)
-- [Docker](https://www.docker.com/), for firmware builds
-- [PostgreSQL 16+ / TimescaleDB](https://www.timescale.com/)
-- [Redis 7+](https://redis.io), the same one Command Center uses
-- AWS IoT Core, for the connection to devices and their certificates
+`Hy` is the start `MQTT_SUBSCRIPTIONS` names.
 
-## 🚀 Run it
+## Run it
+
+You need [Node.js 24](https://nodejs.org), [pnpm](https://pnpm.io), PostgreSQL 16 or later,
+Redis 7 or later, AWS IoT Core, and [Docker](https://www.docker.com) for firmware builds.
 
 ```bash
 git clone https://github.com/similie/hyphen-command-center-api.git
@@ -107,7 +64,9 @@ cp env.example .env   # then fill it in
 pnpm dev
 ```
 
-It answers on port 1612. To run it together with Command Center, use the Docker Compose file over there.
+It answers on port 1612, and makes its tables in an empty database by itself.
+
+### Settings
 
 | Setting | What it is |
 | --- | --- |
@@ -128,76 +87,76 @@ It answers on port 1612. To run it together with Command Center, use the Docker 
 
 The settings of the camera module are in `env.example`.
 
-## 🧪 Tests
+## Update an existing install
 
-```bash
-node test/run.mjs                        # everything
-node test/run.mjs test/access.test.mjs   # one file
-```
-
-They need Docker with the images `postgres:16-alpine`, `redis:7-alpine` and `python:3.11-slim`, and start a Postgres and Redis of their own. AWS, MQTT and Docker builds are stand-ins, so nothing reaches a real service or device. They refuse to run in a folder with a `.env`.
-
-## 🗄️ Updating an existing install
-
-The API makes its tables in a new, empty database. It never changes the tables of a database that is in use. When a new version needs that, the API doesn't start and says so.
+It never changes the tables of a database that is in use by itself. When a new version needs that,
+the API doesn't start and says so.
 
 1. Stop the API and make a backup of its database.
 2. Look at what will happen: `npm run migrate -- --show`
 3. Do it: `npm run migrate`
-4. Start the API.
+4. Start the API. Then update Command Center.
 
-The update happens as a whole or not at all, and it never removes a table or a column.
+The update happens as a whole or not at all, and it never removes a table or a column. The first
+start also makes the image of the firmware builder again, so builds have to wait for that.
 
-**Going back to version 1.2.0 or older:** set `NODE_ENV=production` first. Without it those versions change the tables to fit themselves at every start, which removes the newer columns and what is in them.
+**Going back to version 1.2.0 or older:** set `NODE_ENV=production` first. Without it those versions
+change the tables to fit themselves at every start, which removes the newer columns and what is in them.
 
-**When you change a model,** also add a line to `src/migrations/index.ts`. That list is how an install knows that it needs the update.
+## Who may use what
 
-## 🧠 Developer Notes
+Every request needs a session from Command Center, except the download of firmware by a device.
+One table says which role may use which route: `src/middleware/access.ts`. A route that isn't in it is
+closed to everyone.
 
-- Firmware builds need the Docker socket of the host.
-- When Redis restarts, the API waits for it and goes on. People get "Try again in a moment" meanwhile, and messages of devices are stored once it is back.
-- The sensors, highlights and command descriptions a new install starts with are in `src/services/starters.ts`; they are written once and stay deleted when somebody deletes them.
-- Every device has its own certificate.
-- Some features need HyphenOS on the device. Others only need the topics and messages of Hyphen Connect.
+## Work on it
 
-| Project                   | Description                                                                                                                       | Repository                                       |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| **HyphenOS**              | The device runtime environment for ultra-reliable IoT deployments. Includes OTA, telemetry queues, watchdogs, and sensor drivers. | https://github.com/similie/hyphen-os             |
-| **HyphenConnect**         | Network + MQTT abstraction layer for ESP32 / Cellular devices. Enables function calls, variable access, and secure OTA.           | https://github.com/similie/hyphen-connect        |
-| **Hyphen Command Center** | SvelteKit UI for managing your global device fleet, OTA updates, telemetry, and configuration.                                    | https://github.com/similie/hyphen-command-center |
-| **Hyphen Elemental**      | The hardware schematics Similie uses to for our Hyphen Elemental 4 line of Products.                                              | https://github.com/similie/hyphen-elemental      |
-| **Ellipsies**             | Workflow + routing engine powering the API: device identity, build pipeline, users, orgs, storage, and message routing.           | https://github.com/similie/ellipsies             |
+```bash
+pnpm dev                                 # starts again after every change
+pnpm build                               # types
+node test/run.mjs                        # every test
+node test/run.mjs test/access.test.mjs   # one file
+```
 
-## 🧑‍💻 Contributing
+The tests need Docker with the images `postgres:16-alpine`, `redis:7-alpine` and `python:3.11-slim`,
+and start a PostgreSQL and Redis of their own. AWS, MQTT and Docker builds are stand-ins, so nothing
+reaches a real service or device. They refuse to run in a folder with a `.env`.
 
-We welcome community collaboration!
+| Folder | What is in it |
+| --- | --- |
+| `src/controllers` | The routes, under `/api/v2/` |
+| `src/middleware` | Who may use them, and what a request has to say |
+| `src/models` | The tables |
+| `src/services` | The work: messages, commands, forwarders, problems, firmware |
+| `src/migrations` | What an existing database needs when a model changes |
+| `build-system` | The image that builds firmware |
+| `test` | The tests |
 
-To contribute:
+- When you change a model, also add a line to `src/migrations/index.ts`. That list is how an install knows that it needs the update.
+- The sensors, highlights and command descriptions of a new install are in `src/services/starters.ts`. They are written once and stay deleted when somebody deletes them.
+- When Redis restarts, the API waits for it and goes on.
+- You can add a service of your own as a package, with [`@similie/hyphen-command-server-types`](https://www.npmjs.com/package/@similie/hyphen-command-server-types) and `HYPHEN_MODULES`.
 
-1.  Fork this repository
-2.  Create a feature branch
-3.  Submit a pull request describing your changes
+## Related projects
 
-All contributions are licensed under the same terms as the main project (GPLv3 + Similie commercial terms).
+| Project | What it is |
+| --- | --- |
+| [Hyphen Command Center](https://github.com/similie/hyphen-command-center) | The web app, and the phone app for work next to a device |
+| [HyphenOS](https://github.com/similie/hyphen-os) | The firmware we use for our own stations |
+| [Hyphen Connect](https://github.com/similie/hyphen-connect) | The library that connects an ESP32 to Hyphen |
+| [Hyphen Elemental](https://github.com/similie/hyphen-elemental) | The boards we designed for HyphenOS |
+| [Ellipsies](https://github.com/similie/ellipsies) | The framework under this API |
 
-## 🪪 License
+## Contributing
 
-This project is licensed under the GPLv3 License with additional commercial-use terms.
+Fork the repository, make a branch, and open a pull request that says what you changed. New
+behaviour needs a test.
 
-Use of this software or any derivatives for commercial or for-profit purposes
-requires a commercial license from Similie.
-Contact: licensing@similie.org￼
+## License
 
-See the full license in LICENSE.md￼
+GNU General Public License v3, with additional terms for commercial use. Community and nonprofit
+use is open and encouraged. For commercial or for-profit use, hosted services or derived works, you
+need a commercial license: [licensing@similie.org](mailto:licensing@similie.org). See
+[`LICENSE`](LICENSE).
 
-## 🌍 About Similie
-
-Similie builds technology for climate resilience and community empowerment.
-We develop IoT platforms, AI tools, and open-source systems to help communities better manage weather, water, and environmental risks.
-
-🌐 https://similie.com
-
-### Hyphen Command Center API
-
-© 2025–2027 Similie￼ — All Rights Reserved
-Licensed under GPLv3 with Similie Commercial Use Terms
+© 2025–2027 [Similie](https://similie.com), [info@similie.org](mailto:info@similie.org)
