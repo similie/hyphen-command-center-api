@@ -23,7 +23,7 @@ run `npm run migrate`, see "Updating an existing install" in the README.
 * The last 24 hours of the fleet in half hours
 * Forwarders for one device, a site or a sensor, and templates with steps in a fixed order
 * Visits to devices, and a pairing key per device for the phone app
-* Works on when Redis restarts
+* Carries on when Redis restarts
 * Counts the messages of four weeks without reading all of them, and has an index for heartbeats
 
 ### Removed
