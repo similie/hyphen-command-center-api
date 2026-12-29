@@ -5,7 +5,7 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml* package-lock.json* yarn.lock* ./
 
 RUN if [ -f pnpm-lock.yaml ]; then \
-      npm install -g pnpm && \
+      npm install -g pnpm@10.20.0 && \
       pnpm install --prod --dangerously-allow-all-builds --frozen-lockfile; \
     elif [ -f yarn.lock ]; then \
       corepack enable && yarn install --frozen-lockfile; \
@@ -35,16 +35,13 @@ WORKDIR /app
 
 COPY package.json pnpm-lock.yaml* package-lock.json* yarn.lock* ./
 RUN if [ -f pnpm-lock.yaml ]; then \
-      npm install -g pnpm && \
-      pnpm install --prod --dangerously-allow-all-builds --frozen-lockfile && \
-      pnpm add tsx --save-prod; \
+      npm install -g pnpm@10.20.0 && \
+      pnpm install --prod --dangerously-allow-all-builds --frozen-lockfile; \
     elif [ -f yarn.lock ]; then \
       corepack enable && \
-      yarn install --production --frozen-lockfile && \
-      yarn global add tsx; \
+      yarn install --production --frozen-lockfile; \
     else \
-      npm ci --omit=dev && \
-      npm install -g tsx; \
+      npm ci --omit=dev; \
     fi
 
 COPY tsconfig.json ./
