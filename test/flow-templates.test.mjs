@@ -2,7 +2,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { ROLE, call, make, stack } from "./support/api.mjs";
+import { ROLE, call, make, stack, until } from "./support/api.mjs";
 import { alone, deviceOf, one, say } from "./support/flows.mjs";
 
 const { USER_MANAGER, MANAGER, VISITOR } = ROLE;
@@ -38,7 +38,10 @@ describe("a template", () => {
     const from = await one();
     const device = await deviceOf(from);
     await say(device, { payload: { t: 21.5 } }, "Hy/Post/Black");
-    const messages = (await call("POST", "flows/messages", { as: USER_MANAGER, body: { start: { ...document.start, from } } })).json;
+    const messages = await until("the message to be stored", async () => {
+      const { json } = await call("POST", "flows/messages", { as: USER_MANAGER, body: { start: { ...document.start, from } } });
+      return json.length && json;
+    });
     assert.deepEqual(messages.map(({ topic }) => topic), ["Hy/Post/Black"]);
     const trial = (await call("POST", "flows/try", { as: USER_MANAGER, body: { document: draft, message: { stored: messages[0].id } } })).json;
     assert.equal(trial.taken, true);
