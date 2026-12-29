@@ -1,3 +1,15 @@
 node_modules
 dist
 docs
+test
+image_builds
+
+.git
+.github
+.DS_Store
+
+# Settings and keys of the computer it is built on
+.env
+.env.*
+**/*.pem
+localhost+2*

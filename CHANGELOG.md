@@ -17,6 +17,8 @@ run `npm run migrate`, see "Updating an existing install" in the README.
 * A certificate is renewed for one device at a time, by its `id`
 * A forwarder sends to the topics of other systems, not to the ones that devices listen to
 * The log has the topic and the size of a message, not what it says
+* An answer about a mistake no longer has a `stack`. Start the API with `NODE_ENV=development` to see it
+* A build of the firmware that fails says so, and leaves no empty file to download
 * The builder of the firmware gets the libraries first and builds after that. Its image is made again at the first start
 
 ### Features

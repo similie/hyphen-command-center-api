@@ -15,6 +15,8 @@ import { checkTables, databaseSettings } from "./tables";
 import { surviveOutages } from "./redis-outage";
 
 export const startServer = async () => {
+  // Otherwise answers about mistakes also say where in the code it went wrong.
+  process.env.NODE_ENV ||= "production";
   checkSettings();
   hideDatabaseDetails();
   surviveOutages();

@@ -2,11 +2,11 @@
 FROM node:24-bookworm AS builder
 WORKDIR /app
 
-COPY package.json pnpm-lock.yaml* package-lock.json* yarn.lock* ./
+COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml* package-lock.json* yarn.lock* ./
 
 RUN if [ -f pnpm-lock.yaml ]; then \
       npm install -g pnpm@10.20.0 && \
-      pnpm install --prod --dangerously-allow-all-builds --frozen-lockfile; \
+      pnpm install --prod --frozen-lockfile; \
     elif [ -f yarn.lock ]; then \
       corepack enable && yarn install --frozen-lockfile; \
     else \
@@ -33,10 +33,10 @@ ENV PATH=$PNPM_HOME:$PATH
 
 WORKDIR /app
 
-COPY package.json pnpm-lock.yaml* package-lock.json* yarn.lock* ./
+COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml* package-lock.json* yarn.lock* ./
 RUN if [ -f pnpm-lock.yaml ]; then \
       npm install -g pnpm@10.20.0 && \
-      pnpm install --prod --dangerously-allow-all-builds --frozen-lockfile; \
+      pnpm install --prod --frozen-lockfile; \
     elif [ -f yarn.lock ]; then \
       corepack enable && \
       yarn install --production --frozen-lockfile; \
