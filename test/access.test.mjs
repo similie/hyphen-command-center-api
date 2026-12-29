@@ -95,6 +95,12 @@ const TABLE = {
     "POST /:id/close": MANAGER,
     ...none(...RAW),
   }),
+  ...generated("visits", NOBODY, NOBODY, {
+    "GET /keys": MANAGER,
+    "GET /recent": MANAGER,
+    "POST /record": MANAGER,
+    ...none(...RAW),
+  }),
   ...generated("decoders", USER_MANAGER, ADMIN, { "POST /test": ADMIN, "GET /check": USER_MANAGER }),
   ...generated("repositories", USER_MANAGER, ADMIN, none(...RAW)),
   ...generated("certificates", NOBODY, NOBODY, { "GET /download/:identity": ADMIN, ...none(...RAW) }),

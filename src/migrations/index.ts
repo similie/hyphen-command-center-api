@@ -31,4 +31,5 @@ export const migrations: {
   { name: "2026-12 map layers", run: addStartingLayers },
   // The day that this is done also decides which problems are news.
   { name: PROBLEMS_SINCE },
+  { name: "2026-12 visits to devices" },
 ];

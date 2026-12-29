@@ -59,7 +59,7 @@ const matches = (pattern: string, name: string) =>
   pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : pattern === name;
 
 /** The closest description: for this profile first, then the most exact name. */
-const describe = async (type: string, name: string, profile?: string) => {
+export const describe = async (type: string, name: string, profile?: string) => {
   const found = await CommandDescription.find({
     where: [{ type, profile: IsNull() }, ...(profile ? [{ type, profile }] : [])],
   });

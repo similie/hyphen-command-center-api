@@ -16,6 +16,7 @@ import {
   DeviceProfileController,
   DeviceRegistrationController,
   DeviceStreamController,
+  DeviceVisitController,
   ForwarderController,
   ForwardMapController,
   ForwardTemplateController,
@@ -183,6 +184,8 @@ const buildRules = () => {
     recent: VISITOR,
     ...give(MANAGER, "take", "release", "close"),
   });
+  // Visitors can be guests, and a note may be meant for the team only.
+  allow(DeviceVisitController, give(MANAGER, "keys", "recent", "record"));
   allow(DeviceProfileController, { ...reads(VISITOR), ...changes(USER_MANAGER) });
   allow(ForwarderController, {
     ...reads(MANAGER),

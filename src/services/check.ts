@@ -35,31 +35,31 @@ const ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 export const isId = (value: unknown): value is string =>
   typeof value === "string" && ID.test(value);
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
+export const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
-const text = (value: unknown, what: string, longest = 100) => {
+export const text = (value: unknown, what: string, longest = 100) => {
   if (typeof value !== "string" || !value.trim()) refuse(`${what} is missing`);
   const tidy = (value as string).trim();
   if (tidy.length > longest) refuse(`${what} is too long, ${longest} characters at most`);
   return tidy;
 };
-const optionalText = (value: unknown, what: string, longest?: number) =>
+export const optionalText = (value: unknown, what: string, longest?: number) =>
   value === undefined || value === null || value === ""
     ? undefined
     : text(value, what, longest);
-const number = (value: unknown, what: string) =>
+export const number = (value: unknown, what: string) =>
   typeof value === "number" && Number.isFinite(value)
     ? value
     : refuse(`${what} must be a number`);
 const scale = (value: unknown) =>
   number(value, "The conversion") || refuse("Multiplying by 0 hides every value");
-const onlyKnown = (value: Record<string, unknown>, known: string[], what: string) => {
+export const onlyKnown = (value: Record<string, unknown>, known: string[], what: string) => {
   const other = Object.keys(value).find((key) => !known.includes(key));
   if (other) refuse(`${what} has no "${other}"`);
 };
 /** Without the fields that have nothing in them. */
-const filled = <T extends object>(value: T) =>
+export const filled = <T extends object>(value: T) =>
   Object.fromEntries(
     Object.entries(value).filter(([, item]) => item !== undefined),
   ) as T;

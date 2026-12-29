@@ -20,3 +20,4 @@ export { default as SiteController } from "./site";
 export { default as HighlightController } from "./highlight";
 export { default as CommandDescriptionController } from "./command-description";
 export { default as DeviceProblemController } from "./device-problem";
+export { default as DeviceVisitController } from "./device-visit";

@@ -18,16 +18,32 @@ const connect = async (database) => {
 };
 after(() => Promise.all(open.map((source) => source.destroy())));
 
+/** `args` can end with a pattern: seeing it in the output is enough, for a program that goes on. */
 const run = (database, file, ...args) =>
   new Promise((resolve) => {
+    const enough = args.at(-1) instanceof RegExp ? args.pop() : undefined;
     const child = spawn(process.execPath, ["node_modules/tsx/dist/cli.mjs", file, ...args], {
       cwd: root,
+      // A group of its own, because tsx starts the real program as its child.
+      detached: true,
       env: { PATH: process.env.PATH, HOME: "/nonexistent", DB_HOST: settings.host, DB_PORT: String(settings.port), DB_USER: "postgres", DB_PASSWORD: "test", DB_DATABASE: database, REDIS_CONFIG_URL: "redis://127.0.0.1:9", TEST_CONTROL_PORT: "0", JWT_CLIENT_SECRET: "test-only-secret-0123456789", ENV_SECRET_KEY: "k".repeat(32), AWS_EC2_METADATA_DISABLED: "true" },
     });
     let output = "";
-    for (const stream of [child.stdout, child.stderr]) stream.on("data", (d) => (output += d));
-    setTimeout(() => child.kill("SIGKILL"), 20000).unref();
-    child.on("exit", (code) => resolve({ code, output }));
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (d) => {
+        output += d;
+        if (enough?.test(output)) end();
+      });
+    const end = () => {
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {}
+    };
+    const late = setTimeout(end, 60000);
+    child.on("exit", (code) => {
+      clearTimeout(late);
+      end();
+      resolve({ code, output });
+    });
   });
 const update = (database, ...args) => run(database, "src/migrate.ts", ...args);
 
@@ -170,8 +186,9 @@ test("the sensors we start with stay deleted once somebody deletes them", async 
   const { name, db } = await old(FILL);
   assert.equal((await update(name)).code, 0);
   await db.query("delete from sensor");
-  // It stops later, without Redis. The tables and seeds come first.
-  await run(name, "test/support/serve.ts");
+  // The tables and seeds come first.
+  const { output } = await run(name, "test/support/serve.ts", /API running/);
+  assert.match(output, /API running/, "it is past the tables");
   assert.deepEqual(await db.query("select count(*)::int as n from sensor"), [{ n: 0 }]);
 });
 });
