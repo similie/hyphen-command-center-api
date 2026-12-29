@@ -166,19 +166,25 @@ async def build(request: Request):
     finally:
         remove_key(key_env)
 
-    # 4️⃣ Run build
-    await run_logged("pio run && pio run -t buildfs -v", os.environ)
-
-    # 5️⃣ Package artifacts
-    os.makedirs("/workspace/build", exist_ok=True)
-    zip_name = f"{device['identity']}.zip"
-    zip_path = os.path.join("/workspace/build", zip_name)
-
     build_path = ".pio/build/esp32dev"
     try:
         build_path = extract_build_path(script)
     except Exception as e:
         logger.error(f"Could not extract build path from script: {e}. Using default path.")
+
+    # 4️⃣ Run build
+    failed = await run_logged("pio run", os.environ)
+    if failed or not os.path.exists(os.path.join(build_path, "firmware.bin")):
+        # Without the file there is nothing to install, and people are told so.
+        logger.error("❌ The build failed. The reason is above.")
+        return {"status": "failed"}
+    if await run_logged("pio run -t buildfs -v", os.environ):
+        logger.warning("No file system was made, so only the firmware is there")
+
+    # 5️⃣ Package artifacts
+    os.makedirs("/workspace/build", exist_ok=True)
+    zip_name = f"{device['identity']}.zip"
+    zip_path = os.path.join("/workspace/build", zip_name)
     with zipfile.ZipFile(zip_path, "w") as out:
         for f_name in ["bootloader.bin", "partitions.bin", "firmware.bin", "spiffs.bin"]:
             path = os.path.join(build_path, f_name)

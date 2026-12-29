@@ -36,10 +36,13 @@ if name == "ssh-add":
     seen["given"] = sys.stdin.read()
 if name == "git" and args[0] == "clone":
     os.makedirs(args[-1])
-if name == "pio" and args[0] == "run":
+fails = " ".join(args[:3]) == os.environ.get("FAILS")
+if name == "pio" and args[0] == "run" and not fails:
     os.makedirs(".pio/build/board", exist_ok=True)
     open(".pio/build/board/firmware.bin", "w").write("firmware")
 with open("/tmp/seen.jsonl", "a") as f:
     f.write(json.dumps(seen) + "\n")
 if name == "pio" and args[:2] == ["pkg", "install"] and os.path.exists("/tmp/no-libraries"):
+    sys.exit(1)
+if name == "pio" and fails:
     sys.exit(1)

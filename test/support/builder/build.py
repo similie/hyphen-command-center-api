@@ -26,6 +26,7 @@ os.environ["PATH"] = "/stand-ins:" + os.environ["PATH"]
 order = json.load(sys.stdin)
 if order.pop("noLibraries", False):
     open("/tmp/no-libraries", "w").close()
+os.environ["FAILS"] = order.pop("fails", "")
 
 sys.path.insert(0, "/server")
 import server
@@ -40,4 +41,5 @@ answer = asyncio.run(server.build(Request()))
 seen = [json.loads(line) for line in open("/tmp/seen.jsonl")]
 import zipfile
 
-print("RESULT" + json.dumps({"seen": seen, "files": zipfile.ZipFile(answer["artifact"]).namelist()}))
+made = "/workspace/build/station-1.zip"
+print("RESULT" + json.dumps({"seen": seen, "status": answer["status"], "files": zipfile.ZipFile(made).namelist() if os.path.exists(made) else None}))

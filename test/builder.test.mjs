@@ -52,6 +52,17 @@ test("a public repository needs no key, and a library that fails is left to the 
   assert.deepEqual(result.files, ["firmware.bin"]);
 });
 
+test("a build that fails leaves nothing that looks like firmware", () => {
+  const result = build({ ...order(""), fails: "run" });
+  assert.deepEqual([result.status, result.files], ["failed", null]);
+  assert.equal(ran(result, "pio run").length, 1, "it stops there");
+});
+
+test("firmware without files of its own is still firmware", () => {
+  const result = build({ ...order(""), fails: "run -t buildfs" });
+  assert.deepEqual([result.status, result.files], ["done", ["firmware.bin"]]);
+});
+
 test("what is sent to the container isn't in the command, where everyone in it can read it", async () => {
   const values = order(KEY + "é");
   const { command, sent } = await buildOrder(values);
