@@ -5,6 +5,7 @@ import {
   jQueue,
 } from "@similie/hyphen-command-server-types";
 import { DeviceShadowManager } from "./device-shadow";
+import { textOf } from "./packed";
 import { SourceRepository } from "src/models";
 import { BuildComposeManager } from "./docker-manager";
 export class ServiceRunner {
@@ -119,7 +120,7 @@ export class ServiceRunner {
   public async addToQueue(topic: string, message: Buffer<ArrayBufferLike>) {
     this._queue_local.add(this.QUEUE_CONNECTION_MESSAGE_LOCAL, {
       topic,
-      message: message.toString(),
+      message: textOf(message),
     });
   }
 }

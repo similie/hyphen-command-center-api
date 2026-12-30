@@ -41,7 +41,9 @@ the devices at a time, and another takes over when it stops.
 
 Any device that speaks MQTT can take part. [HyphenOS](https://github.com/similie/hyphen-os) and
 [Hyphen Connect](https://github.com/similie/hyphen-connect) do all of this for you. Messages are JSON
-and name the device in `device`, `id` or the topic.
+and name the device in `device`, `id` or the topic. They may also be MessagePack, which is about a
+fifth smaller: the API notices it by the first byte and keeps such a message as JSON. Numbers of up
+to six digits stay exactly as they were.
 
 | Topic | What it is for |
 | --- | --- |

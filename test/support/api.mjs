@@ -51,6 +51,8 @@ export const deviceMessage = (topic, message) => control("/device-message", { to
 export const buildOrder = (values) => control("/build-order", values);
 /** As it comes in from the message broker. */
 export const brokerMessage = (topic, message) => control("/broker-message", { topic, message });
+/** The same for bytes, and it goes on to where the messages of devices are dealt with. */
+export const deviceBytes = (topic, hex) => control("/device-bytes", { topic, hex });
 /** As the API does when it starts. */
 export const forgetFinished = () => control("/forget-finished", {});
 /** One message through a flow that isn't saved. Nothing leaves. */

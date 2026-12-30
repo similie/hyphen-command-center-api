@@ -12,6 +12,7 @@ import {
   CertificateManagerBase,
   DeviceShadowManager,
   PlatformIOBuilder,
+  ServiceRunner,
   startServer,
 } from "src/services";
 import { forgetCalls } from "src/services/agents/record";
@@ -158,6 +159,15 @@ createServer(async (req, res) => {
     if (url.pathname === "/device-message") {
       const { topic, message } = JSON.parse(body);
       return answer(await DeviceShadowManager.get.processEvents(topic, message) /* text, as the queue delivers it */);
+    }
+    if (url.pathname === "/device-bytes") {
+      const { topic, hex } = JSON.parse(body);
+      const _queue_local = {
+        add: (_: string, given: { topic: string; message: string }) =>
+          DeviceShadowManager.get.processEvents(given.topic, given.message),
+      };
+      await ServiceRunner.prototype.addToQueue.call({ _queue_local } as any, topic, Buffer.from(hex, "hex"));
+      return answer({});
     }
     if (url.pathname === "/broker-message") {
       const { topic, message } = JSON.parse(body);
