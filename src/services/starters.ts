@@ -135,9 +135,15 @@ const FUNCTIONS: Record<string, Described> = {
     repeat: true,
   },
   setTimezone: {
-    description: "The clock of the device, in whole hours from UTC",
-    input: whole(-12, 12, "hours"),
-    refusals: [["-1", "It takes whole hours from -12 to 12"]],
+    description:
+      "The clock of the device, in hours from UTC. Parts such as 5.5 or 5.75 need HyphenOS 0.1.6",
+    input: { kind: "number", min: -12, max: 14, unit: "hours" },
+    refusals: [["-1", "It takes hours from -12 to 14, in quarters"]],
+    repeat: true,
+  },
+  forgetPhones: {
+    description: "Every phone needs the Bluetooth code again",
+    input: none,
     repeat: true,
   },
   setLowPowerMode: {
@@ -258,7 +264,7 @@ const FUNCTIONS: Record<string, Described> = {
 };
 const VARIABLES: Record<string, Described> = {
   publicationInterval: { description: "How often it sends", input: whole(undefined, undefined, "minutes") },
-  timezone: { description: "Its clock, from UTC", input: whole(undefined, undefined, "hours") },
+  timezone: { description: "Its clock, from UTC", input: { kind: "number", unit: "hours" } },
   lowPowerMode: { description: "0 is radio on, -1 follows the battery, others are minutes off" },
   "isDistanceDigital*": {
     description: "How a level sensor is connected",

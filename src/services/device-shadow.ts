@@ -38,6 +38,7 @@ import {
 } from "./commands";
 import { takeMessage } from "./flows/work";
 import { deviceSaid } from "./problems";
+import { idOfReading } from "./repeated";
 import { sensorAnswered, takeOverSensors } from "./sensor";
 export class DeviceShadowManager {
   private static _instance: DeviceShadowManager | undefined;
@@ -575,7 +576,13 @@ export class DeviceShadowManager {
     }
     message = await withoutSecretValue(topic, message.toString());
     const device = await this.pullDevice(messageStr, topic);
-    const stored = generateUniqueUUID();
+    const reading =
+      device && !isFromUs(topic) && idOfReading(device.identity, messageStr);
+    if (reading && (await DeviceStream.existsBy({ id: reading }))) {
+      console.log(`Device ${device.identity} sent a reading again`);
+      return { topic, message, _uid: generateUniqueUUID(), device };
+    }
+    const stored = reading || generateUniqueUUID();
     await this.applyStream(topic, message, device, stored);
     const send = {
       topic,
