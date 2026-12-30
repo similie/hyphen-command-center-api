@@ -19,7 +19,7 @@ const history = async (device, readings) => {
     await ago(device, minutes);
   }
 };
-const TOOLS = ["fleet_overview", "find_devices", "get_device", "latest_values", "get_payloads", "list_orders"];
+const TOOLS = ["fleet_overview", "find_devices", "get_device", "latest_values", "get_payloads", "list_orders", "read_variable"];
 
 describe("agents", { concurrency: 8 }, () => {
   test("both versions of MCP find the same tools, and every one only reads", async () => {
@@ -130,8 +130,8 @@ describe("agents", { concurrency: 8 }, () => {
     assert.deepEqual([found.name, found.identity, found.site, found.timezone, found.online, found.notes], [device.name, device.identity, site.name, "America/Bogota", true, "Behind the hut"]);
     assert.deepEqual(found.sensors, [{ key: `${sensor.identity}:0`, name: "Snow pillow" }]);
     assert.deepEqual(found.functions.map(({ name }) => name), [`gate_${device.identity}`, "reboot", "mystery"], "another page of Hyphen takes care of updates");
-    assert.deepEqual(found.functions[0], { name: `gate_${device.identity}`, description: "Opens the gate", input: { kind: "choice", choices: [{ value: "1", label: "Open" }] } });
-    assert.deepEqual(found.functions[2], { name: "mystery" });
+    assert.deepEqual(found.functions[0], { name: `gate_${device.identity}`, description: "Opens the gate", agents: "needs approval", input: { kind: "choice", choices: [{ value: "1", label: "Open" }] } });
+    assert.deepEqual(found.functions[2], { name: "mystery", agents: "needs approval" });
     assert.equal(found.variables[0].name, "timezone");
     assert.deepEqual(found.open_problems, []);
 

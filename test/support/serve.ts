@@ -14,6 +14,7 @@ import {
   PlatformIOBuilder,
   startServer,
 } from "src/services";
+import { forgetCalls } from "src/services/agents/record";
 import { runCode } from "src/services/flows/box";
 import { forgetOld, lookEverywhere } from "src/services/flows/line";
 import { runFlow } from "src/services/flows/run";
@@ -182,7 +183,13 @@ createServer(async (req, res) => {
     }
     if (url.pathname === "/slow-memory") return answer((slow = JSON.parse(body).ms));
     if (url.pathname === "/look-everywhere") return answer(await lookEverywhere());
-    if (url.pathname === "/forget-old") return answer(await forgetOld());
+    if (url.pathname === "/forget-old") return answer(await Promise.all([forgetOld(), forgetCalls()]));
+    if (url.pathname === "/patience") {
+      const { seconds } = JSON.parse(body);
+      if (seconds) process.env.AGENT_ANSWER_SECONDS = String(seconds);
+      else delete process.env.AGENT_ANSWER_SECONDS;
+      return answer(null);
+    }
     if (url.pathname === "/check-problems") return answer(await checkProblems());
     if (url.pathname === "/start-problem-check") return answer(await startProblemCheck());
     res.writeHead(404).end();

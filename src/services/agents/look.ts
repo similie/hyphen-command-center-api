@@ -16,6 +16,7 @@ import { closest } from "../commands";
 import { withoutFirmwareKey } from "../firmware-key";
 import { meaningOf } from "../flows/meaning";
 import { NOT_READINGS, parse } from "../readings";
+import { forAgents, IN_WORDS } from "./functions";
 import { cutToFit, inParts, sizeOf, thoseThatFit } from "./parts";
 import type { Agent } from "./who";
 
@@ -80,7 +81,7 @@ const COLUMNS = `"d"."id", "d"."name", "d"."identity", "d"."notes", "d"."lat", "
   "d"."last_touched" AS "heard", ${ONLINE} AS "online", "d"."profile" AS "profile_id",
   "p"."name" AS "profile", "s"."name" AS "site", "s"."timezone"`;
 
-const byNameOrIdentity = async (agent: Agent, text: string): Promise<Found> => {
+export const byNameOrIdentity = async (agent: Agent, text: string): Promise<Found> => {
   const found = await query<Found>(
     `SELECT ${COLUMNS} ${FROM_DEVICES} WHERE ${MINE}
         AND ("d"."identity" = $2 OR "d"."id"::text = lower($2) OR lower("d"."name") = lower($2)) ${IN_ORDER}`,
@@ -208,23 +209,41 @@ export const fleetOverview = async (agent: Agent) => {
 const inputOf = ({ kind, min, max, whole, unit, choices, hint, secret }: Partial<CommandInput>) =>
   kind && kind !== "none" ? known({ kind, min, max, whole, unit, choices, hint, secret }) : undefined;
 
+/** What the device said it has, when it last started. */
+export const namesOn = async (identity: string) => {
+  const [last] = await DeviceRegistration.find({ where: { identity }, order: { createdAt: "DESC" }, take: 1 });
+  // The name becomes a part of the topic of an order.
+  const names = (list: unknown) =>
+    (Array.isArray(list) ? list : []).filter(
+      (name): name is string => typeof name === "string" && /^[^/+#$\0]+$/.test(name),
+    );
+  return last && { functions: names(last.functions), variables: names(last.variables) };
+};
+
 export const getDevice = async (agent: Agent, { device: asked }: { device: string }) => {
   const device = await byNameOrIdentity(agent, asked);
   const mine = { device: device.id };
-  const [sensors, settings, [registration], descriptions, problems] = await Promise.all([
+  const [sensors, settings, has, descriptions, problems] = await Promise.all([
     DeviceSensor.find({ where: mine, order: { key: "ASC" } }),
     DeviceSensorSetting.findBy(mine),
-    DeviceRegistration.find({ where: { identity: device.identity }, order: { createdAt: "DESC" }, take: 1 }),
+    namesOn(device.identity),
     CommandDescription.find(),
     openProblems([device], agent, 10),
   ]);
   const kinds = await Sensor.findBy({ id: In(sensors.map(({ sensor }) => sensor)) as any });
-  const describe = (type: string, names: unknown) =>
-    (Array.isArray(names) ? names : []).filter((name): name is string => typeof name === "string").flatMap((name) => {
+  const describe = (type: string, names: string[] = []) =>
+    names.flatMap((name) => {
       const about = closest(descriptions, type, name, device.profile_id);
       // Another page of Hyphen takes care of it, such as a firmware update.
       if (about?.listed === false) return [];
-      return [{ name, ...known({ description: about?.description, input: about && inputOf(about.input) }) }];
+      const agents = forAgents(about);
+      return [
+        {
+          name,
+          ...known({ description: about?.description, input: about && inputOf(about.input), warning: about?.confirm }),
+          ...((type === "Function" || agents === "never") && { agents: IN_WORDS[agents] }),
+        },
+      ];
     });
   return {
     ...inShort(device),
@@ -236,8 +255,8 @@ export const getDevice = async (agent: Agent, { device: asked }: { device: strin
         called: settings.find((setting) => setting.key === key)?.nickname,
       }),
     })),
-    functions: describe("Function", registration?.functions),
-    variables: describe("Variable", registration?.variables),
+    functions: describe("Function", has?.functions),
+    variables: describe("Variable", has?.variables),
     open_problems: problems.list.map(({ device: _device, identity: _identity, ...problem }) => problem),
   };
 };
@@ -398,7 +417,7 @@ export const getPayloads = async (
 
 // ---------- orders
 const { WAITING, RESOLVED, ERROR, CANCELED, EXPIRED } = DeviceConfigEnum;
-const passed = (moment?: string) => !!moment && Date.parse(moment) <= Date.now();
+export const passed = (moment?: string) => !!moment && Date.parse(moment) <= Date.now();
 /** The same stages as on the pages of Command Center, in `src/lib/commands.ts`. */
 const stageOf = ({ state, sentCount, meta }: { state: number; sentCount: number; meta: CommandMeta }) => {
   if (state === RESOLVED) return meta.described ? "done" : "answered";
@@ -408,6 +427,38 @@ const stageOf = ({ state, sentCount, meta }: { state: number; sentCount: number;
   if (!sentCount) return over ? "never sent" : "waiting for the device";
   if (state === WAITING && !passed(meta.answerBy)) return "sent, no answer yet";
   return !over && meta.repeat ? "no answer yet, and it goes out again" : "sent, and nobody knows whether it worked";
+};
+
+/** One order, what came of it and who gave it. */
+export const orderInWords = (order: DeviceConfig, device: string, about: CommandDescription | undefined, agent: Agent) => {
+  const { identity, actionName, actionType, data, value, user, sentAt } = order;
+  const meta = (order.meta ?? {}) as CommandMeta;
+  const secret = meta.secret || about?.input.secret;
+  const hide = (text?: string | null) => (text && secret ? "[hidden]" : text && withoutFirmwareKey(text).slice(0, 500));
+  const state = stageOf({ ...order, meta });
+  const by = meta.agent
+    ? meta.agent.id === agent.id
+      ? "you"
+      : `the agent "${meta.agent.name}"`
+    : user && (user === agent.person.uid ? (agent.person.name ?? "the person of this connection") : "someone else");
+  return {
+    device,
+    identity,
+    at: (order as { createdAt?: Date }).createdAt?.toISOString(),
+    kind: (actionType ?? "Function").toLowerCase(),
+    name: actionName,
+    state,
+    ...known({
+      sent: meta.secret ? "[hidden]" : hide(data),
+      sent_at: sentAt?.toISOString(),
+      waits_until: state === "waiting for the device" ? meta.until : undefined,
+      answer: hide(value),
+      unit: value && !secret ? about?.input.unit : undefined,
+      means: secret ? undefined : about?.input.choices?.find((one) => one.value === value)?.label,
+      reason: meta.reason,
+      by,
+    }),
+  };
 };
 
 export const listOrders = async (agent: Agent, { device, start = 0 }: { device?: string; start?: number }) => {
@@ -425,27 +476,7 @@ export const listOrders = async (agent: Agent, { device, start = 0 }: { device?:
   const rows = found.flatMap(({ id, device: name, profile }) => {
     const order = orders.find((one) => one.id === id);
     if (!order) return [];
-    const { identity, actionName, actionType, data, value, user, sentAt } = order;
-    const meta = (order.meta ?? {}) as CommandMeta;
-    const secret = meta.secret || closest(descriptions, actionType, actionName, profile)?.input.secret;
-    const hide = (text?: string | null) => (text && secret ? "[hidden]" : text && withoutFirmwareKey(text).slice(0, 500));
-    return [
-      {
-        device: name,
-        identity,
-        at: (order as { createdAt?: Date }).createdAt?.toISOString(),
-        kind: (actionType ?? "Function").toLowerCase(),
-        name: actionName,
-        state: stageOf({ ...order, meta }),
-        ...known({
-          sent: meta.secret ? "[hidden]" : hide(data),
-          sent_at: sentAt?.toISOString(),
-          answer: hide(value),
-          reason: meta.reason,
-          by: user && (user === agent.person.uid ? (agent.person.name ?? "the person of this connection") : "someone else"),
-        }),
-      },
-    ];
+    return [orderInWords(order, name, closest(descriptions, order.actionType, order.actionName, profile), agent)];
   });
   return inParts("orders", rows, { start, total });
 };

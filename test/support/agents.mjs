@@ -8,7 +8,7 @@ const BEFORE = "2025-11-25";
 
 /** The session Command Center gives to a call of an agent. */
 export const agent = (values = {}, { role = ROLE.MANAGER, uid = randomUUID() } = {}) =>
-  sign({ uid, user: { uid, name: "Ana", role }, agent: { id: randomUUID(), name: "Test agent", sites: null, ...values } }, "1m");
+  sign({ uid, user: { uid, name: "Ana", role }, agent: { id: randomUUID(), name: "Test agent", sites: null, may: "look", ...values } }, "1m");
 
 export const ask = async (method, params = {}, { as = agent(), before = false } = {}) => {
   const about = params.name;

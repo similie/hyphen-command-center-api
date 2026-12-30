@@ -12,6 +12,7 @@ import {
   type CommandMeta,
 } from "../models/types";
 import { MqttClientManager } from "../mqtt";
+import { reachDevices } from "./agents/rules";
 import { withoutFirmwareKey } from "./firmware-key";
 import { ServiceRunner } from "./runner";
 
@@ -22,7 +23,7 @@ import { ServiceRunner } from "./runner";
  */
 
 /** A device has this long to answer. */
-const answerTime = () => (Number(process.env.COMMAND_ANSWER_SECONDS) || 60) * 1000;
+export const answerTime = () => (Number(process.env.COMMAND_ANSWER_SECONDS) || 60) * 1000;
 const REPEAT_FOR = 24 * 60 * 60 * 1000;
 /** A device that just reported may still be busy. */
 const AFTER_MESSAGE = 5000;
@@ -90,7 +91,7 @@ export const describe = async (type: string, name: string, profile?: string) =>
     profile,
   );
 
-const accepts = ({ input }: CommandDescription, data: string) => {
+export const accepts = ({ input }: CommandDescription, data: string) => {
   if (input.kind === "choice") return input.choices!.some((c) => c.value === data.trim());
   if (input.kind !== "number") return true;
   const value = Number(data);
@@ -157,6 +158,11 @@ const publish = async (command: Command) => {
 
 const send = async (command: Command) => {
   const { id, sentCount, sentAt, meta } = command;
+  // Somebody may have stopped them since it was given.
+  if (meta.agent && !(await reachDevices())) {
+    await change(command, [WAITING], { state: CANCELED });
+    return;
+  }
   const now = Date.now();
   const sending: CommandMeta = {
     ...meta,
@@ -229,10 +235,11 @@ export type NewCommand = Pick<DeviceConfig, "identity" | "actionName"> &
     /** For the next message, even when the device is online now. */
     wait?: boolean;
     until?: Date;
+    agent?: CommandMeta["agent"];
   };
 
 export const giveCommand = async (order: NewCommand): Promise<DeviceConfig> => {
-  const { identity, actionName, user, noNullify, wait, until } = order;
+  const { identity, actionName, user, noNullify, wait, until, agent } = order;
   const actionType = order.actionType || DeviceConfigActionType.FUNCTION;
   const device = await Device.findOneBy({ identity });
   const description = await describe(actionType, actionName, device?.profile);
@@ -241,6 +248,7 @@ export const giveCommand = async (order: NewCommand): Promise<DeviceConfig> => {
     repeat: description?.repeat || actionType === DeviceConfigActionType.VARIABLE,
     ...(description?.input.secret && { secret: true }),
     ...(until && { until: until.toISOString() }),
+    ...(agent && { agent }),
   };
   if (meta.repeat) {
     // An older value must not come back after this one.
@@ -273,6 +281,32 @@ export const cancelCommand = async (id: string) => {
   if (!command) return null;
   await change(command, [WAITING, EXPIRED], { state: CANCELED, ...over(command) });
   return DeviceConfig.create(shown((await find(id))!) as DeviceConfig);
+};
+
+/** The same order, when it can still go out or be answered. */
+export const sameWaiting = async ({ identity, actionType, actionName, data }: NewCommand) =>
+  (await waitingFor(identity)).find(
+    ({ sentCount, meta, ...order }) =>
+      order.actionType === actionType &&
+      order.actionName === actionName &&
+      (order.data ?? "") === (data ?? "") &&
+      !passed(meta.until) &&
+      (!sentCount || meta.repeat || !passed(meta.answerBy)),
+  );
+
+/** Cancels what agents gave and what can still go out. Of one connection, or of all. */
+export const keepBack = async (only: { agent?: string; person?: string } = {}) => {
+  const waiting = (await DeviceConfig.createQueryBuilder("c")
+    .where(`"c"."state" = :state AND "c"."meta" -> 'agent' IS NOT NULL`, { state: WAITING })
+    .andWhere(`("c"."sent_count" = 0 OR ("c"."meta" ->> 'repeat')::boolean)`)
+    .andWhere(only.agent ? `"c"."meta" -> 'agent' ->> 'id' = :agent` : "true", only)
+    .andWhere(only.person ? `"c"."user" = :person` : "true", only)
+    .getMany()) as Command[];
+  let canceled = 0;
+  for (const command of waiting) {
+    if (await change(command, [WAITING], { state: CANCELED })) canceled++;
+  }
+  return canceled;
 };
 
 // ---------- its answer

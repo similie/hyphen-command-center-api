@@ -4,7 +4,7 @@ import {
   Entity,
   ForeignKey,
 } from "@similie/ellipsies";
-import type { CommandInput, CommandRefusal } from "./types";
+import type { CommandInput, CommandRefusal, ForAgents } from "./types";
 
 /**
  * What a function or variable of a device does, and what its answers mean.
@@ -48,4 +48,8 @@ export default class CommandDescription extends EllipsiesBaseModelUUID {
   /** False when another page takes care of it. */
   @Column("boolean", { name: "listed", default: true })
   public listed: boolean;
+
+  /** Whether agents may use it. Until somebody decides, a person has to approve. */
+  @Column("varchar", { name: "agents", default: "ask" })
+  public agents: ForAgents;
 }

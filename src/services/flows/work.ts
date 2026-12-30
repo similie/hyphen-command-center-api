@@ -16,6 +16,7 @@ import { type Content, NotSent, sendThrough } from "./connect";
 import { leadsOn, mentioned } from "./document";
 import { deviceAround, meaningsIn, receivedAround } from "./known";
 import { keepLog } from "./log";
+import { forgetCalls } from "../agents/record";
 import { alone, claim, db, forgetOld, holding, type Line, lookAt, lookEverywhere, pastIn, queue, settle, workOn } from "./line";
 import { problem, Stop } from "./problem";
 import { type Outcome, runFlow, type Stuck, type Tools } from "./run";
@@ -417,7 +418,9 @@ export const startFlows = async () => {
   await loadTemplates();
   workOn("flow_run", 10, nextRun);
   workOn("flow_delivery", 20, nextDelivery);
-  QueueManager.get.worker(EVERYWHERE, (job: JobValue) => (job.name === OLD ? forgetOld() : lookEverywhere()));
+  QueueManager.get.worker(EVERYWHERE, (job: JobValue) =>
+    job.name === OLD ? Promise.all([forgetOld(), forgetCalls()]) : lookEverywhere(),
+  );
   const opts = { removeOnComplete: true, removeOnFail: 1 };
   await queue(EVERYWHERE).upsertJobScheduler(EVERYWHERE, { every: 60 * SECOND }, { name: EVERYWHERE, opts });
   await queue(EVERYWHERE).upsertJobScheduler(OLD, { every: 60 * 60 * SECOND }, { name: OLD, opts });

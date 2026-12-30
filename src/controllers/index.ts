@@ -1,4 +1,4 @@
-export { default as AgentController } from "./agent";
+export { AgentController, AgentsController } from "./agent";
 export { default as IdentityCertificatesController } from "./certificate";
 export {
   DeviceController,

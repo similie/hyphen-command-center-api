@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { ROLE, call, createDevice, routes, sign, sql } from "./support/api.mjs";
@@ -114,6 +114,11 @@ const TABLE = {
   ...generated("repositories", USER_MANAGER, ADMIN, none(...RAW)),
   ...generated("certificates", NOBODY, NOBODY, { "GET /download/:identity": ADMIN, ...none(...RAW) }),
   "POST mcp": NOBODY, // only an agent, see agents.test.mjs
+  "GET agents/rules": MANAGER,
+  "PUT agents/rules": ADMIN,
+  "POST agents/stop": MANAGER,
+  "GET agents/:id/calls": MANAGER,
+  "DELETE agents/:id/orders": MANAGER,
 };
 
 // A request that gets past the role check and then does nothing much.
@@ -136,6 +141,9 @@ const example = (route) => {
   return [method, filled, options];
 };
 const refused = (status) => status === 401 || status === 403;
+
+// One of the routes below stops every agent of this install.
+after(() => call("PUT", "agents/rules", { as: ADMIN, body: { stopped: false } }));
 
 test("every route has a line in the table, and every line has a route", async () => {
   const real = [...new Set((await routes()).map((r) => `${r.method} ${r.path}`))].sort();

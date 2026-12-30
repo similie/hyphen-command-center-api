@@ -1,6 +1,11 @@
 import type { JsonSchemaType } from "@modelcontextprotocol/server";
+import { readVariable, runFunction, runSafeFunction } from "./act";
 import { fleetOverview, findDevices, getDevice, getPayloads, latestValues, listOrders } from "./look";
-import type { Agent } from "./who";
+import type { Rules } from "./rules";
+import type { Agent, Right } from "./who";
+
+/** One use of a tool. `order` is what it gave a device, for the record. */
+export type Call = { rules: Rules; order?: string };
 
 /**
  * What an assistant can use. It chooses by these words, so they say when to
@@ -12,7 +17,9 @@ export type Tool = {
   title: string;
   description: string;
   input: JsonSchemaType;
-  look: (agent: Agent, asked: any) => Promise<object>;
+  /** What a connection must be allowed to do. This also decides the label. */
+  needs: Right;
+  use: (agent: Agent, asked: any, call: Call) => Promise<object>;
 };
 
 const text = (description: string) => ({ type: "string", minLength: 1, maxLength: 200, description });
@@ -25,6 +32,19 @@ const START = {
 const DEVICE = text("The identity of the device, or its exact name");
 const SITE = text("The name of a site, as in fleet_overview");
 const PROFILE = text("The name of a device profile, as in fleet_overview");
+const FUNCTION = text("The name of the function, as in get_device");
+const VALUE = {
+  type: "string",
+  maxLength: 500,
+  description: "What the function takes, written as text such as 5. get_device says what fits. Leave it out when it takes nothing",
+};
+const WAIT = {
+  type: "integer",
+  minimum: 1,
+  maximum: 1440,
+  description:
+    "Only when it may also happen later. A device that is offline then gets it after its next message, if that comes within so many minutes. Without it, nothing is sent to a device that is offline",
+};
 const input = (properties: object, required: string[] = []) =>
   ({ type: "object", properties, required, additionalProperties: false }) as JsonSchemaType;
 
@@ -35,7 +55,8 @@ export const TOOLS: Tool[] = [
     description:
       "Start here. The sites with their time zone and how many devices are online, the device profiles, the open device problems, and the highlights: the names of what this fleet measures, such as a temperature or a level.",
     input: input({}),
-    look: (agent) => fleetOverview(agent),
+    needs: "look",
+    use: (agent) => fleetOverview(agent),
   },
   {
     name: "find_devices",
@@ -49,7 +70,8 @@ export const TOOLS: Tool[] = [
       online: { type: "boolean", description: "Only those that are online, or only those that aren't" },
       start: START,
     }),
-    look: findDevices,
+    needs: "look",
+    use: findDevices,
   },
   {
     name: "get_device",
@@ -57,7 +79,8 @@ export const TOOLS: Tool[] = [
     description:
       "One device: its site and time zone, notes, sensors, open problems, and the functions and variables it has. For what it measures use latest_values.",
     input: input({ device: DEVICE }, ["device"]),
-    look: getDevice,
+    needs: "look",
+    use: getDevice,
   },
   {
     name: "latest_values",
@@ -77,7 +100,8 @@ export const TOOLS: Tool[] = [
       },
       start: START,
     }),
-    look: latestValues,
+    needs: "look",
+    use: latestValues,
   },
   {
     name: "get_payloads",
@@ -97,7 +121,8 @@ export const TOOLS: Tool[] = [
       },
       ["device"],
     ),
-    look: getPayloads,
+    needs: "look",
+    use: getPayloads,
   },
   {
     name: "list_orders",
@@ -105,6 +130,34 @@ export const TOOLS: Tool[] = [
     description:
       "What was sent to devices, the newest first: functions that ran and variables that were asked for, by whom, and what the device answered. Secrets are hidden.",
     input: input({ device: DEVICE, start: START }),
-    look: listOrders,
+    needs: "look",
+    use: listOrders,
+  },
+  {
+    name: "read_variable",
+    title: "Read a variable",
+    description:
+      "Asks one device for the value of one of its variables, now. get_device lists them. It changes nothing on the device, but the device has to be online and takes some seconds to answer. For what a device measures use latest_values, which is quicker.",
+    input: input({ device: DEVICE, variable: text("The name of the variable, as in get_device"), wait_minutes: WAIT }, ["device", "variable"]),
+    needs: "look",
+    use: readVariable,
+  },
+  {
+    name: "run_safe_function",
+    title: "Run a safe function",
+    description:
+      "Runs a function on one device, if people marked that function as safe for agents. get_device lists the functions, which ones are safe and what they take. A real device in the field does it, so only use this for what you were asked to do. The answer says what came of it.",
+    input: input({ device: DEVICE, function: FUNCTION, value: VALUE, wait_minutes: WAIT }, ["device", "function"]),
+    needs: "safe",
+    use: runSafeFunction,
+  },
+  {
+    name: "run_function",
+    title: "Run a function that needs approval",
+    description:
+      "Runs a function on one device that nobody marked as safe, such as a restart or a new setting. It can interrupt the device or change how it works, so a person should agree to exactly this order first. Tell them the device, the function, the value and the warning from get_device. The answer says what came of it.",
+    input: input({ device: DEVICE, function: FUNCTION, value: VALUE, wait_minutes: WAIT }, ["device", "function"]),
+    needs: "all",
+    use: runFunction,
   },
 ];

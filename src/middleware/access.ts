@@ -10,6 +10,7 @@ import {
 import type { UUID } from "@similie/hyphen-command-server-types";
 import {
   AgentController,
+  AgentsController,
   CommandDescriptionController,
   ConnectionController,
   DecoderController,
@@ -241,6 +242,8 @@ const buildRules = () => {
   allow(RepositoryController, { ...reads(USER_MANAGER), ...changes(ADMIN) });
   allow(IdentityCertificatesController, { downloadCertificate: ADMIN });
   allow(AgentController, { answer: "AGENT" });
+  // Everyone who can connect an agent can stop them all.
+  allow(AgentsController, { ...give(MANAGER, "rules", "stop", "calls", "keepBack"), change: ADMIN });
   return rules;
 };
 

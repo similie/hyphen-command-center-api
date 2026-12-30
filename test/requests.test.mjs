@@ -11,7 +11,7 @@ const EVERYTHING = [{}, [], null, { id: null }, { name: {} }, { or: [] }, { or: 
 
 test("a change or a removal that doesn't say of what is refused, everywhere", async () => {
   const device = await createDevice();
-  const resources = [...new Set((await routes()).filter((r) => r.method === "DELETE").map((r) => r.path.replace(/^\//, "").split("/")[0]))];
+  const resources = [...new Set((await routes()).filter((r) => r.method === "DELETE").map((r) => r.path.replace(/^\//, "")).filter((path) => !path.includes("/")))];
   let refused = 0;
   for (const name of resources) {
     for (const query of EVERYTHING) {

@@ -17,7 +17,7 @@ web app. To run the two together, start with the Docker Compose file over there.
 - **Firmware:** builds it from your repository in a container of its own, for an update over the air or over USB
 - **Forwarders:** send measurements on over HTTP or MQTT, for the whole fleet, a site, a sensor or one device
 - **Flows:** the next step after forwarders. A message goes through steps that rename, decode, compare, wait or ask, and on to one or more places. Each destination is tried again by itself, and what still doesn't arrive can be sent again. What another system answers can go on to the next one. People draw them in Command Center, try them on stored messages, and see what comes through a step in its log
-- **Agents:** assistants such as Claude look at the fleet, over the [Model Context Protocol](https://modelcontextprotocol.io). They find devices, values, payloads and orders, and change nothing
+- **Agents:** assistants such as Claude look at the fleet, over the [Model Context Protocol](https://modelcontextprotocol.io). They find devices, values, payloads and orders. Once an admin allows it, they also read variables from devices and run functions
 - **Visits:** what somebody checked and changed next to a device, from the phone app
 
 ## How it fits together
@@ -83,6 +83,7 @@ It answers on port 1612, and makes its tables in an empty database by itself.
 | `AWS_IOT_POLICY_NAME` | Optional. The IoT policy new certificates get |
 | `HOST_BUILDS_PATH` | Where firmware builds are kept. In Docker, a folder both the host and the container can reach |
 | `COMMAND_ANSWER_SECONDS` | Optional, 60. How long a device has to answer before it counts as "no answer" |
+| `AGENT_ANSWER_SECONDS` | Optional, 20. How long an agent waits for a device before it hears "no answer yet". Many programs give up after 30 |
 | `ALLOWED_ORIGINS` | Optional. Other web addresses that may use this API, separated by commas. The address in the Command Center settings and the phone apps always may |
 | `SERVICE_PORT`, `API_SERVICE_ROUTES` | Optional, `1612` and `/api/v2/` |
 | `HYPHEN_MODULES` | Optional. Packages with modules to load, separated by commas |
@@ -116,7 +117,25 @@ closed to everyone.
 
 An agent comes in through Command Center, which checks its key and gives it a session for one call. That
 session opens `POST /api/v2/mcp` and nothing else. What an agent can use is in `src/services/agents/tools.ts`.
-Each connection can do 60 look-ups a minute.
+
+| The connection may | Tools | Label in the protocol |
+|---|---|---|
+| `look` | Seven that read, one of them a variable on the device itself | `readOnlyHint` |
+| `safe` | Also `run_safe_function`, for functions that people marked as safe | not destructive |
+| `all` | Also `run_function`, for those that need approval | `destructiveHint` |
+
+Labels are hints to the program of the agent. What holds here, whatever it does:
+
+- Nothing reaches a device until an admin turns that on: `PUT /agents/rules` with `{"control": true}`. It is
+  asked again just before an order leaves.
+- A function is *safe*, *needs approval* or is *not for agents*, in `agents` of its description. Without a
+  choice it needs approval. One with a secret, or that isn't listed under Controls, is never for agents.
+- An order is for one device, and isn't sent to one that is offline unless the agent says how long it may
+  wait. The same order isn't sent twice while the first one waits for its answer.
+- Each connection gives 10 orders and does 60 look-ups in a minute, unless an admin changes that.
+- `POST /agents/stop` stops all agents and cancels what still waits. Every manager can do that, and only an
+  admin lets them in again.
+- `GET /agents/{id}/calls` has what an agent did in the last 90 days, without the values it wanted to send.
 
 ## Work on it
 

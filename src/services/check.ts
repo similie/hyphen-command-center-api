@@ -13,6 +13,7 @@ import {
 import {
   HIGHLIGHT_DISPLAYS,
   DeviceConfigActionType,
+  FOR_AGENTS,
   INPUT_KINDS,
   ParameterValueOwnerBy,
   type CommandInput,
@@ -373,6 +374,9 @@ export const checkCommandDescription = async (
   if ("confirm" in values) tidy.confirm = optionalText(values.confirm, "The warning", 500) ?? null;
   yesOrNo(values.repeat, "Safe to repeat");
   yesOrNo(values.listed, "Shown under Controls");
+  if ("agents" in values && !FOR_AGENTS.includes(values.agents!)) {
+    refuse(`What agents may do is one of these: ${FOR_AGENTS.join(", ")}`);
+  }
 
   const whole = { ...current, ...tidy };
   if (whole.repeat && whole.confirm) {

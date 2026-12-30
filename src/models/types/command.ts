@@ -15,6 +15,10 @@ export type CommandInput = {
   secret?: boolean;
 };
 
+/** What agents may do with it: use it, use it once a person approved, or nothing. */
+export const FOR_AGENTS = ["safe", "ask", "never"] as const;
+export type ForAgents = (typeof FOR_AGENTS)[number];
+
 /** An answer that means the device didn't do it. */
 export type CommandRefusal = { answer: string; reason?: string };
 
@@ -31,4 +35,6 @@ export type CommandMeta = {
   described?: boolean;
   /** Why the device refused it, from the description. */
   reason?: string;
+  /** The agent that gave it, for the person in `user`. */
+  agent?: { id: string; name: string };
 };

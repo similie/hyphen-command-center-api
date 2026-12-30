@@ -34,4 +34,5 @@ export const migrations: {
   { name: "2026-12 visits to devices" },
   { name: "2026-12 heartbeats by device" },
   { name: "2026-12 flows" },
+  { name: "2026-12 agents" },
 ];
