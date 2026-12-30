@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## 2.0.2 (2026-12-30)
+
+The database needs no update after 2.0.1.
+
+### Features
+
+* Devices may send MessagePack instead of JSON, which is about a fifth smaller. It becomes JSON as soon as it arrives, so flows, forwarders and pages work as before. Numbers of up to six digits stay exactly as they were
+
 ## 2.0.1 (2026-12-30)
 
 The database needs no update after 2.0.0.
