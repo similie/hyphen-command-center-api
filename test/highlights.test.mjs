@@ -16,7 +16,8 @@ test("the starting highlights are ordinary records: they can be changed and dele
   assert.deepEqual([soil.unit, soil.sources[0].key, soil.sources[0].scale ?? 1], ["%", "vwc", 1]);
   const rain = all.find((h) => h.name === "Rain");
   assert.deepEqual([rain.unit, rain.show], ["mm", "bar"]);
-  assert.ok(all.every((h) => h.sources.every((s) => s.sensor)), "a profile is only used once somebody picks it");
+  // Other tests make highlights too, so only these two.
+  assert.ok([soil, rain].every((h) => h.sources.every((s) => s.sensor)), "a profile is only used once somebody picks it");
   assert.equal((await call("PUT", `highlights/${soil.id}`, { as: USER_MANAGER, body: { name: "Water in the soil" } })).json.name, "Water in the soil");
   assert.equal((await call("DELETE", `highlights/${soil.id}`, { as: USER_MANAGER })).status, 200);
 });

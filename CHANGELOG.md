@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## 2.0.1 (2026-12-30)
+
+The database needs no update after 2.0.0.
+
+### Features
+
+* A device may send a reading again when nobody confirmed it. It is stored once and goes through the flows and forwarders once, going by the `__id` that HyphenOS gives every reading
+* A new install takes parts of an hour for `setTimezone`, from -12 to 14, and knows the function `forgetPhones`. In an install from before, change the range of `setTimezone` in Command Center under Profiles, Functions. A device needs HyphenOS 0.1.6 for it
+
 ## 2.0.0 (2026-12-30)
 
 Goes together with Command Center 2.0.0. **Before you start it:** make a backup of the database and
