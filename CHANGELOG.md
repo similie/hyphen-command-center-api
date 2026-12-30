@@ -2,30 +2,7 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
-## Next
-
-Needs an update of the database: make a backup and run `npm run migrate`. It adds five tables.
-
-### Features
-
-* Flows: a message from a device goes through steps and on to one or more places. People draw them in Command Center
-* Each destination of a flow is tried again by itself. What doesn't arrive is on one list, `GET /flows/lost`, and can be sent again with `POST /flows/again`
-* `POST /flows/try` takes a stored message through a draft and says what every step makes of it. Nothing is sent
-* `GET /flows/live` counts what goes through every flow, and `GET /flows/{id}/live` what went along each wire
-* The answer to something that was sent can go on, to the next step or into another flow
-* `GET /flows/{id}/answers` has the last answers of a step that sends, for a day
-* A step that writes down what comes through it, for who builds a flow. `GET /flows/{id}/log` has the last 50 of each step for a day, also what code writes with `console.log`
-* `POST /flows/{id}/past` sends the messages of a past period through a flow: only what it missed, or all
-* Drafts and published versions, and a way back to an earlier one
-* Connections, with what signs in there encrypted. A service is described in a JSON file, see `docs/connections.md`
-* Flows to start from, as JSON files: `GET /flows/templates`. The first one sends the readings of HyphenOS devices to Parabl, at its usual address or on your own server
-* Agents such as Claude can look at the fleet, over the Model Context Protocol: `POST /mcp`, with the new package `@modelcontextprotocol/server`. Tools find devices, values, payloads and orders. Agents come in through Command Center, which checks their key
-* Agents can read variables and run functions, once an admin allows it: `GET` and `PUT /agents/rules`, `POST /agents/stop`, `GET /agents/{id}/calls` and `DELETE /agents/{id}/orders`. Functions have a new field `agents`: `safe`, `ask` or `never`. This adds the tables `agent_rules` and `agent_call`
-* Code in a flow runs in a closed box, with the new package `quickjs-emscripten`
-
-Forwarders work as before.
-
-## 2.0.0 (not released yet)
+## 2.0.0 (2026-12-30)
 
 Goes together with Command Center 2.0.0. **Before you start it:** make a backup of the database and
 run `npm run migrate`, see "Update an existing install" in the README.
@@ -56,6 +33,20 @@ run `npm run migrate`, see "Update an existing install" in the README.
 * Visits to devices, and a pairing key per device for the phone app
 * Carries on when Redis restarts
 * Counts the messages of four weeks without reading all of them, and has an index for heartbeats
+* Flows: a message from a device goes through steps and on to one or more places. People draw them in Command Center
+* Each destination of a flow is tried again by itself. What doesn't arrive is on one list, `GET /flows/lost`, and can be sent again with `POST /flows/again`
+* `POST /flows/try` takes a stored message through a draft and says what every step makes of it. Nothing is sent
+* `GET /flows/live` counts what goes through every flow, and `GET /flows/{id}/live` what went along each wire
+* The answer to something that was sent can go on, to the next step or into another flow
+* `GET /flows/{id}/answers` has the last answers of a step that sends, for a day
+* A step that writes down what comes through it, for who builds a flow. `GET /flows/{id}/log` has the last 50 of each step for a day, also what code writes with `console.log`
+* `POST /flows/{id}/past` sends the messages of a past period through a flow: only what it missed, or all
+* Drafts and published versions, and a way back to an earlier one
+* Connections, with what signs in there encrypted. A service is described in a JSON file, see `docs/connections.md`
+* Flows to start from, as JSON files: `GET /flows/templates`. The first one sends the readings of HyphenOS devices to Parabl, at its usual address or on your own server
+* Agents such as Claude can look at the fleet, over the Model Context Protocol: `POST /mcp`, with the new package `@modelcontextprotocol/server`. Tools find devices, values, payloads and orders. Agents come in through Command Center, which checks their key or their sign-in
+* Agents can read variables and run functions, once an admin allows it: `GET` and `PUT /agents/rules`, `POST /agents/stop`, `GET /agents/{id}/calls` and `DELETE /agents/{id}/orders`. Functions have a new field `agents`: `safe`, `ask` or `never`
+* Code in a flow runs in a closed box, with the new package `quickjs-emscripten`
 
 ### Removed
 

@@ -16,7 +16,7 @@ web app. To run the two together, start with the Docker Compose file over there.
 - **Problems:** a device that is silent, low on battery or losing its signal, from when it starts until it ends. Hyphen looks at the health of devices, not at what they measure
 - **Firmware:** builds it from your repository in a container of its own, for an update over the air or over USB
 - **Forwarders:** send measurements on over HTTP or MQTT, for the whole fleet, a site, a sensor or one device
-- **Flows:** the next step after forwarders. A message goes through steps that rename, decode, compare, wait or ask, and on to one or more places. Each destination is tried again by itself, and what still doesn't arrive can be sent again. What another system answers can go on to the next one. People draw them in Command Center, try them on stored messages, and see what comes through a step in its log
+- **Flows:** the next step after forwarders. A message goes through steps that rename, decode, compare, wait or ask, and on to one or more places. People draw them in Command Center. See [Flows](#flows)
 - **Agents:** assistants such as Claude look at the fleet, over the [Model Context Protocol](https://modelcontextprotocol.io). They find devices, values, payloads and orders. Once an admin allows it, they also read variables from devices and run functions
 - **Visits:** what somebody checked and changed next to a device, from the phone app
 
@@ -28,7 +28,8 @@ flowchart TD
   API <--> MQTT["AWS IoT Core"]
   MQTT <--> Devices["Devices"]
   API --> Build["Firmware builder, in Docker"]
-  API --> Others["Your own systems, through forwarders"]
+  API --> Others["Your own systems, through forwarders and flows"]
+  Agents["Agents, such as Claude"] --> CC
   API --- DB[("PostgreSQL and Redis")]
 ```
 
@@ -52,6 +53,24 @@ and name the device in `device`, `id` or the topic.
 | `Hy/Config/…` | The time, sensors and firmware updates |
 
 `Hy` is the start `MQTT_SUBSCRIPTIONS` names.
+
+### Flows
+
+A flow is a drawing: steps, and the wires between them. The draft can change at any time, and only a published
+version runs. For every message, the API works out what each step makes of it and stores what has to be sent.
+So nothing is lost when it restarts, and one system that is down doesn't hold up the others.
+
+| Request | What it does |
+| --- | --- |
+| `POST /flows/try` | Takes a stored message through a draft and says what every step makes of it. Nothing is sent |
+| `GET /flows/live`, `GET /flows/{id}/live` | How many messages went through, in all or along each wire |
+| `GET /flows/{id}/answers`, `GET /flows/{id}/log` | What other systems said, and what came through a log step, for a day |
+| `GET /flows/lost`, `POST /flows/again` | What didn't arrive after several tries, and sending it again |
+| `POST /flows/{id}/past` | Sends the messages of a past period: only what the flow missed, or all |
+
+- Code in a flow runs in a closed box, without the network, files or settings.
+- What goes to another system goes through a connection. Its keys are encrypted and never sent back.
+- A connection or a template is a JSON file, and you can add your own: [docs/connections.md](docs/connections.md).
 
 ## Run it
 
@@ -115,7 +134,7 @@ Every request needs a session from Command Center, except the download of firmwa
 One table says which role may use which route: `src/middleware/access.ts`. A route that isn't in it is
 closed to everyone.
 
-An agent comes in through Command Center, which checks its key and gives it a session for one call. That
+An agent comes in through Command Center, which checks its key or its sign-in, and gives it a session for one call. That
 session opens `POST /api/v2/mcp` and nothing else. What an agent can use is in `src/services/agents/tools.ts`.
 
 | The connection may | Tools | Label in the protocol |
