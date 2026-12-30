@@ -113,6 +113,7 @@ const TABLE = {
   ...generated("decoders", USER_MANAGER, ADMIN, { "POST /test": ADMIN, "GET /check": USER_MANAGER }),
   ...generated("repositories", USER_MANAGER, ADMIN, none(...RAW)),
   ...generated("certificates", NOBODY, NOBODY, { "GET /download/:identity": ADMIN, ...none(...RAW) }),
+  "POST mcp": NOBODY, // only an agent, see agents.test.mjs
 };
 
 // A request that gets past the role check and then does nothing much.

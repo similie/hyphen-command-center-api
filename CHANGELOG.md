@@ -19,6 +19,7 @@ Needs an update of the database: make a backup and run `npm run migrate`. It add
 * Drafts and published versions, and a way back to an earlier one
 * Connections, with what signs in there encrypted. A service is described in a JSON file, see `docs/connections.md`
 * Flows to start from, as JSON files: `GET /flows/templates`. The first one sends the readings of HyphenOS devices to Parabl, at its usual address or on your own server
+* Agents such as Claude can look at the fleet, over the Model Context Protocol: `POST /mcp`, with the new package `@modelcontextprotocol/server`. Six tools find devices, values, payloads and orders, and none of them changes anything. Agents come in through Command Center, which checks their key
 * Code in a flow runs in a closed box, with the new package `quickjs-emscripten`
 
 Forwarders work as before.

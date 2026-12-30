@@ -68,16 +68,27 @@ const matches = (pattern: string, name: string) =>
   pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : pattern === name;
 
 /** The closest description: for this profile first, then the most exact name. */
-export const describe = async (type: string, name: string, profile?: string) => {
-  const found = await CommandDescription.find({
-    where: [{ type, profile: IsNull() }, ...(profile ? [{ type, profile }] : [])],
-  });
+export const closest = (
+  all: CommandDescription[],
+  type: string,
+  name: string,
+  profile?: string | null,
+): CommandDescription | undefined => {
   const weight = (d: CommandDescription) =>
     (d.profile ? 100_000 : 0) + (d.name.endsWith("*") ? d.name.length : 10_000);
-  return found
-    .filter((d) => matches(d.name, name))
+  return all
+    .filter((d) => d.type === type && (!d.profile || d.profile === profile) && matches(d.name, name))
     .sort((a, b) => weight(b) - weight(a))[0];
 };
+export const describe = async (type: string, name: string, profile?: string) =>
+  closest(
+    await CommandDescription.find({
+      where: [{ type, profile: IsNull() }, ...(profile ? [{ type, profile }] : [])],
+    }),
+    type,
+    name,
+    profile,
+  );
 
 const accepts = ({ input }: CommandDescription, data: string) => {
   if (input.kind === "choice") return input.choices!.some((c) => c.value === data.trim());

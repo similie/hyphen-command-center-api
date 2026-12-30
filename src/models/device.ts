@@ -27,6 +27,7 @@ import {
 
 import IdentityCertificates from "./certificate";
 import SourceRepository from "./repository";
+import { SILENT_FOR } from "./silent-for";
 import { DeviceSensor, Sensor } from "./sensor";
 import { giveCommand } from "src/services/commands";
 import { isId } from "src/services/check";
@@ -54,9 +55,6 @@ import os from "os";
 import path from "path";
 
 import { Writable } from "stream";
-/** How long a device "d" with the profile "p" may be silent, for a query. */
-export const SILENT_FOR = `make_interval(mins => COALESCE(NULLIF("p"."offline", 0), 15))`;
-
 @Entity("device_profile", { schema: "public" })
 export class DeviceProfile extends EllipsiesBaseModelUUID {
   @Column("varchar", {

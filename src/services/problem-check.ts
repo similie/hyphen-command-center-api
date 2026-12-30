@@ -1,6 +1,6 @@
 import type { EntityManager } from "@similie/ellipsies";
 import { QueueManager, RedisCache } from "@similie/hyphen-command-server-types";
-import { SILENT_FOR } from "../models/device";
+import { SILENT_FOR } from "../models/silent-for";
 import type { ProblemDetail, ProblemKind, ProblemLimits } from "../models/types";
 import { MqttClientManager } from "../mqtt";
 import { rulesOf } from "./problem-signs";

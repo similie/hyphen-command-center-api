@@ -17,6 +17,7 @@ web app. To run the two together, start with the Docker Compose file over there.
 - **Firmware:** builds it from your repository in a container of its own, for an update over the air or over USB
 - **Forwarders:** send measurements on over HTTP or MQTT, for the whole fleet, a site, a sensor or one device
 - **Flows:** the next step after forwarders. A message goes through steps that rename, decode, compare, wait or ask, and on to one or more places. Each destination is tried again by itself, and what still doesn't arrive can be sent again. What another system answers can go on to the next one. People draw them in Command Center, try them on stored messages, and see what comes through a step in its log
+- **Agents:** assistants such as Claude look at the fleet, over the [Model Context Protocol](https://modelcontextprotocol.io). They find devices, values, payloads and orders, and change nothing
 - **Visits:** what somebody checked and changed next to a device, from the phone app
 
 ## How it fits together
@@ -112,6 +113,10 @@ change the tables to fit themselves at every start, which removes the newer colu
 Every request needs a session from Command Center, except the download of firmware by a device.
 One table says which role may use which route: `src/middleware/access.ts`. A route that isn't in it is
 closed to everyone.
+
+An agent comes in through Command Center, which checks its key and gives it a session for one call. That
+session opens `POST /api/v2/mcp` and nothing else. What an agent can use is in `src/services/agents/tools.ts`.
+Each connection can do 60 look-ups a minute.
 
 ## Work on it
 

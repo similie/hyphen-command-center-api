@@ -21,7 +21,7 @@ import {
   DeviceSensorSetting,
   Highlight,
 } from "../models";
-import { SILENT_FOR } from "../models/device";
+import { SILENT_FOR } from "../models/silent-for";
 import type { ProblemDetail } from "../models/types";
 import { conflict, isId, refuse } from "./check";
 import {

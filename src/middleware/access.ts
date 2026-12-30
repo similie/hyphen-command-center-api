@@ -9,6 +9,7 @@ import {
 } from "@similie/ellipsies";
 import type { UUID } from "@similie/hyphen-command-server-types";
 import {
+  AgentController,
   CommandDescriptionController,
   ConnectionController,
   DecoderController,
@@ -44,6 +45,7 @@ import {
   SourceRepository,
 } from "../models";
 import { ParameterValueOwnerBy } from "../models/types";
+import { agentIn } from "../services/agents/who";
 import { withoutFirmwareKey, type FirmwareKey } from "../services/firmware-key";
 import { checkRequest } from "./requests";
 import { Role } from "./role";
@@ -51,9 +53,10 @@ import { Role } from "./role";
 /**
  * The lowest role that may use a route. `or` lets a lower role in when the
  * request passes a check. FIRMWARE_KEY is for a device, never for a person.
+ * AGENT is for an assistant that a manager connected, and it opens nothing else.
  */
 type Check = (req: ExpressRequest) => Promise<boolean>;
-type Rule = Role | "FIRMWARE_KEY" | { from: Role; or: [Role, Check] };
+type Rule = Role | "FIRMWARE_KEY" | "AGENT" | { from: Role; or: [Role, Check] };
 
 const { VISITOR, MANAGER, USER_MANAGER, ADMIN } = Role;
 
@@ -237,6 +240,7 @@ const buildRules = () => {
   });
   allow(RepositoryController, { ...reads(USER_MANAGER), ...changes(ADMIN) });
   allow(IdentityCertificatesController, { downloadCertificate: ADMIN });
+  allow(AgentController, { answer: "AGENT" });
   return rules;
 };
 
@@ -317,6 +321,8 @@ const mayUse = async (rule: Rule | undefined, req: ExpressRequest, res: ExpressR
   }
   const role = roleOf(res);
   if (role === undefined) return false;
+  if (rule === "AGENT") return role >= MANAGER && !!agentIn(res.locals.user);
+  if (res.locals.user.agent !== undefined) return false;
   if (typeof rule === "number") return role >= rule;
   const [lower, check] = rule.or;
   return role >= rule.from || (role >= lower && (await check(req)));
