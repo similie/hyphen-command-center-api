@@ -11,10 +11,11 @@ import {
   Res,
 } from "@similie/ellipsies";
 import { Connection, Flow, FlowDelivery, FlowRun, FlowVersion } from "../models";
-import type { FlowAnswer, FlowCheck, FlowLive, FlowLost, FlowSummary, FlowTemplate, FlowTrial, Service, StoredMessage } from "../models/types";
+import type { FlowAnswer, FlowCheck, FlowLive, FlowLogLine, FlowLost, FlowSummary, FlowTemplate, FlowTrial, Service, StoredMessage } from "../models/types";
 import { type Again, again, drop } from "../services/flows/again";
 import { answersOf } from "../services/flows/answers";
 import { allLive, liveOf } from "../services/flows/live";
+import { logOf } from "../services/flows/log";
 import { lostOnes } from "../services/flows/lost";
 import {
   allowInside,
@@ -76,6 +77,12 @@ export class FlowController extends CheckedController<Flow> {
   @Get("/:id/answers")
   public async answers(@Param("id") id: string, @QueryParam("step") step: string): Promise<FlowAnswer[]> {
     return answersOf(id, step);
+  }
+
+  /** What the steps wrote down, or one of them. Kept for a day. */
+  @Get("/:id/log")
+  public async log(@Param("id") id: string, @QueryParam("step") step: string): Promise<FlowLogLine[]> {
+    return logOf(id, step);
   }
 
   /** What didn't arrive, or stopped at a step. The newest first. */

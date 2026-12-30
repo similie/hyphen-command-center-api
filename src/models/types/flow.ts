@@ -48,6 +48,7 @@ export const FLOW_STEPS = [
   "collect",
   "ask",
   "remember",
+  "log",
   "send",
 ] as const;
 export type FlowStepKind = (typeof FLOW_STEPS)[number];
@@ -105,6 +106,8 @@ export type FlowVisit = {
    * what somebody wrote, or with the last real answer. Or there is none yet.
    */
   answer?: { from: "you" | "last" | "nobody"; at?: string };
+  /** What it would write down. */
+  logged?: unknown[];
   problems: (FlowProblem & { warning?: boolean })[];
 };
 export type FlowTrial = {
@@ -151,6 +154,19 @@ export type FlowAnswer = {
   /** Why it didn't arrive. */
   reason?: string;
   sent?: FlowRequest;
+};
+/** What a step wrote down. Only the last ones are kept, and not for long. */
+export type FlowLogLine = {
+  id: string;
+  step: string;
+  device: StoredMessage["device"] | null;
+  topic?: string;
+  at: string;
+  /** As JSON, or the start of it when it is `cut`. Nothing for a value that wasn't there. */
+  text: string;
+  /** What was found on the way, as JSON. */
+  found?: string;
+  cut?: boolean;
 };
 /** For the list of flows: the last 24 hours, and what is on the list now. */
 export type FlowSummary = { came: number; sent: number; failed: number; trying: number };

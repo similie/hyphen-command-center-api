@@ -214,7 +214,7 @@ const buildRules = () => {
   allow(FlowController, {
     ...reads(MANAGER),
     ...changesWhole(USER_MANAGER),
-    ...give(MANAGER, "allLive", "live", "answers", "lost", "templates"),
+    ...give(MANAGER, "allLive", "live", "answers", "log", "lost", "templates"),
     ...give(USER_MANAGER, "checkDraft", "publish", "messages", "tryOut", "again", "drop", "countPast", "past", "stopPast"),
   });
   allow(FlowVersionController, reads(MANAGER));

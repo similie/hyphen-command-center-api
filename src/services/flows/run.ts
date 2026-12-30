@@ -23,7 +23,7 @@ export type Tools = {
   now: number;
   recall(name: string): Promise<unknown>;
   meaning(highlight: string): Meaning[];
-  code(text: string, input: CodeInput): Promise<{ back: unknown; said: string[] }>;
+  code(text: string, input: CodeInput): Promise<{ back?: unknown; said: string[]; stop?: Stop }>;
   service(connection: string): string | undefined;
   /** `asked` is how often this step asked before. */
   ask(connection: string, action: string, content: Content, asked: number, step: string): Promise<{ answer: unknown } | { reason: string; again?: number }>;
@@ -37,6 +37,7 @@ export type Visit = {
   ways: Way[];
   sends: Sent[];
   parked: Outcome["parked"];
+  logs: Logged[];
   problems: Outcome["problems"];
 };
 
@@ -49,12 +50,15 @@ export type Stuck = { step: string; item: Item; past?: boolean };
 export type Entry = { step?: string; past?: boolean; asked?: number; skip?: string[]; stuck?: Stuck[] };
 
 export type Sent = { step: string; connection: string; action: string; content: Content };
+/** What a step wrote down for people who look. */
+export type Logged = { step: string; value: unknown; found?: Item["found"] };
 export type Outcome = {
   /** How many messages went along each wire: "check:yes>send". */
   wires: Record<string, number>;
   sends: Sent[];
   parked: { step: string; item: Item; how: Parked; asked: number }[];
   memory: Map<string, unknown>;
+  logs: Logged[];
   /** The messages that a step could do nothing with. */
   stuck: Stuck[];
   problems: (FlowProblem & { warning?: boolean })[];
@@ -71,7 +75,7 @@ export const runFlow = async (
   tools: Tools,
   { step: at = START, past = at === START, asked = 0, skip = [], stuck }: Entry = {},
 ): Promise<Outcome> => {
-  const outcome: Outcome = { wires: {}, sends: [], parked: [], memory: new Map(), stuck: [], problems: [] };
+  const outcome: Outcome = { wires: {}, sends: [], parked: [], memory: new Map(), logs: [], stuck: [], problems: [] };
   const byId = new Map(steps.map((step) => [step.id, step]));
   const line: { step: FlowStep; item: Item; asked: number }[] = [];
   let moves = 0;
@@ -119,7 +123,13 @@ export const runFlow = async (
         return outcome.memory.has(key) ? outcome.memory.get(key) : tools.recall(key);
       },
       remember: (name, value) => outcome.memory.set(`${step.id} ${name}`, value),
-      code: async (text, { message, found }) => (await tools.code(text, { message, found, ...around })).back,
+      code: async (text, { message, found }) => {
+        const { back, said, stop } = await tools.code(text, { message, found, ...around });
+        outcome.logs.push(...said.map((value) => ({ step: step.id, value })));
+        if (stop) throw stop;
+        return back;
+      },
+      log: (value, found) => outcome.logs.push({ step: step.id, value, ...(found && { found }) }),
       ask: (settings) => {
         const { connection, action, content } = order(settings);
         return tools.ask(connection, action, content, askedBefore, step.id);
@@ -141,7 +151,7 @@ export const runFlow = async (
   else if (begin) line.push({ step: begin, item: first, asked });
   for (let next = line.shift(); next; next = line.shift()) {
     const { step, item } = next;
-    const before = { sends: outcome.sends.length, parked: outcome.parked.length, problems: outcome.problems.length };
+    const before = { sends: outcome.sends.length, parked: outcome.parked.length, logs: outcome.logs.length, problems: outcome.problems.length };
     let ways: Way[] = [];
     const unfinished = tools.unfinished?.(step.id) ?? [];
     outcome.problems.push(...unfinished);
@@ -160,6 +170,7 @@ export const runFlow = async (
       ways,
       sends: outcome.sends.slice(before.sends),
       parked: outcome.parked.slice(before.parked),
+      logs: outcome.logs.slice(before.logs),
       problems: outcome.problems.slice(before.problems),
     });
   }

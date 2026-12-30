@@ -10,10 +10,13 @@ const FILE = "code.js";
 /** The first line is ours, so line 2 is the first one of the code. */
 const wrap = (code) =>
   `(function (message, device, received, found) {\n${code}\n})`;
+/** What it writes to the console. */
+const LINES = 20;
+const LONGEST = 500;
 const START = `
   globalThis.said = [];
   globalThis.console = Object.fromEntries(["log", "info", "warn", "error", "debug"].map((name) => [name, (...parts) => {
-    if (said.length < 20) said.push(parts.map((part) => typeof part === "string" ? part : JSON.stringify(part) ?? String(part)).join(" ").slice(0, 500));
+    if (said.length < ${LINES}) said.push(parts.map((part) => typeof part === "string" ? part : JSON.stringify(part) ?? String(part)).join(" ").slice(0, ${LONGEST}));
   }]));`;
 const RUN = `
   const { message, device, received, found } = JSON.parse(input);
@@ -41,13 +44,19 @@ const run = ({ code, input }) => {
     answer.error.dispose();
     throw Object.assign(new Error("refused"), { inside: error ?? {} });
   };
+  /** The code can put anything there. */
+  const heard = () => {
+    const said = evaluate("said", "said.js").consume((value) => vm.dump(value));
+    const lines = Array.isArray(said) ? said.filter((one) => typeof one === "string") : [];
+    return lines.slice(0, LINES).map((one) => one.slice(0, LONGEST));
+  };
   try {
     evaluate(START, "start.js").dispose();
     evaluate(wrap(code), FILE).consume((value) => vm.setProp(vm.global, "code", value));
     if (input === undefined) return {};
     vm.newString(input).consume((value) => vm.setProp(vm.global, "input", value));
     const back = evaluate(RUN, "run.js").consume((value) => vm.dump(value));
-    const said = evaluate("said", "said.js").consume((value) => vm.dump(value));
+    const said = heard();
     if (back === undefined) return { problem: "nothing_back", said };
     if (back.length > result) return { problem: "too_big", said };
     return { back, said };
@@ -56,7 +65,13 @@ const run = ({ code, input }) => {
     if (Date.now() >= until) return { problem: "too_long" };
     const { inside } = error;
     const reason = typeof inside === "object" ? `${inside.name ?? "Error"}: ${inside.message ?? ""}` : String(inside);
-    return { problem: "code", reason: reason.slice(0, 300), line: lineOf(inside) };
+    let said = [];
+    try {
+      said = heard();
+    } catch {
+      // Then only the reason is known.
+    }
+    return { problem: "code", reason: reason.slice(0, 300), line: lineOf(inside), said };
   } finally {
     vm.dispose();
     runtime.dispose();

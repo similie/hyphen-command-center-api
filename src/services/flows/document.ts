@@ -247,7 +247,7 @@ export const checkDocument = async (document: FlowDocument, known: Known): Promi
     const { id, kind, settings } = step;
     const scope = scopes.get(id);
     if (!scope) warn("not_reached", {}, id);
-    if (kind !== "send" && !wires.some((wire) => wire.from === id)) warn("goes_nowhere", {}, id);
+    if (!["send", "log"].includes(kind) && !wires.some((wire) => wire.from === id)) warn("goes_nowhere", {}, id);
     const checker: Checker = {
       say: (code, values) => say(code, values, id),
       warn: (code, values) => warn(code, values, id),

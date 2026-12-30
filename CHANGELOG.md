@@ -14,6 +14,7 @@ Needs an update of the database: make a backup and run `npm run migrate`. It add
 * `GET /flows/live` counts what goes through every flow, and `GET /flows/{id}/live` what went along each wire
 * The answer to something that was sent can go on, to the next step or into another flow
 * `GET /flows/{id}/answers` has the last answers of a step that sends, for a day
+* A step that writes down what comes through it, for who builds a flow. `GET /flows/{id}/log` has the last 50 of each step for a day, also what code writes with `console.log`
 * `POST /flows/{id}/past` sends the messages of a past period through a flow: only what it missed, or all
 * Drafts and published versions, and a way back to an earlier one
 * Connections, with what signs in there encrypted. A service is described in a JSON file, see `docs/connections.md`

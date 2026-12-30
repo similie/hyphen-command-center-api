@@ -110,7 +110,7 @@ const goThrough = async (trial: Trial, asked: Asked, memory: Map<string, unknown
         return { reason: error.message };
       }
     },
-    watch: ({ step, item, ways, sends, parked, problems }) => {
+    watch: ({ step, item, ways, sends, parked, logs, problems }) => {
       const at = (steps[step.id] ??= { count: 0, visits: [] });
       at.count++;
       const requests = sends.map(({ connection, action, content }) => requestFor(connectionOf(connection), action, content));
@@ -123,6 +123,7 @@ const goThrough = async (trial: Trial, asked: Asked, memory: Map<string, unknown
       if (requests[0]?.request) visit.sends = requests[0].request;
       const [waits] = parked;
       if (waits && waits.how.kind !== "again") visit.waits = { kind: waits.how.kind, seconds: waits.how.seconds };
+      if (logs.length) visit.logged = logs.map(({ value }) => value);
       if (step.kind === "ask") visit.asks = wouldAsk.get(step.id);
       shown += JSON.stringify(visit).length;
       at.visits.push(shown > MOST_SHOWN ? { problems: visit.problems } : visit);

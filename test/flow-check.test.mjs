@@ -37,7 +37,7 @@ describe("a drawing", () => {
   });
   test("odd settings are a problem, never a crash", async () => {
     const odd = [null, 5, "x", [], [null], [[]], {}, { a: null }, "{{", "{{ }}", "{{ x..y }}", [{ value: {}, is: {}, than: [] }]];
-    const kinds = ["fields", "set", "decode", "code", "condition", "paths", "each", "changed", "wait", "pace", "collect", "ask", "remember", "send"];
+    const kinds = ["fields", "set", "decode", "code", "condition", "paths", "each", "changed", "wait", "pace", "collect", "ask", "remember", "log", "send"];
     const names = ["rename", "in", "others", "set", "remove", "field", "as", "to", "parts", "code", "tests", "match", "paths", "take", "list", "keep", "values", "group", "difference", "minutes", "seconds", "count", "per", "connection", "action", "value"];
     for (const value of odd) {
       const steps = kinds.map((kind) => step(kind, Object.fromEntries(names.map((name) => [name, value]))));

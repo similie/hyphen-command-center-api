@@ -41,6 +41,8 @@ export type Walk = {
   send(settings: Settings): void;
   park(how: Parked): void;
   warn(code: ProblemCode, values?: Record<string, string | number>): void;
+  /** Writes something down for people who look. */
+  log(value: unknown, found?: Item["found"]): void;
   leads(out: string): boolean;
 };
 
@@ -428,6 +430,16 @@ const remember: StepKind = {
   },
 };
 
+/** The message, and what was found on the way, or one value. It goes on as it is. */
+const log: StepKind = {
+  check: () => {},
+  run({ value }, { item, look, log: write }) {
+    if (isEmpty(value)) write(item.message, Object.keys(item.found).length ? item.found : undefined);
+    else write(fill(value, look));
+    return [{ item }];
+  },
+};
+
 /**
  * What goes on behind a step that sends: what the other system answered. Out
  * of a list each item goes on by itself, unless the step keeps it `whole`.
@@ -462,6 +474,7 @@ export const STEPS: Record<FlowStepKind, StepKind> = {
   collect,
   ask,
   remember,
+  log,
   send,
 };
 export const outsOf = ({ kind, settings }: FlowStep) => STEPS[kind].outs?.(settings) ?? [""];

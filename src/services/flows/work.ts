@@ -15,6 +15,7 @@ import { keepAnswer, listeningTo } from "./answers";
 import { type Content, NotSent, sendThrough } from "./connect";
 import { leadsOn, mentioned } from "./document";
 import { deviceAround, meaningsIn, receivedAround } from "./known";
+import { keepLog } from "./log";
 import { alone, claim, db, forgetOld, holding, type Line, lookAt, lookEverywhere, pastIn, queue, settle, workOn } from "./line";
 import { problem, Stop } from "./problem";
 import { type Outcome, runFlow, type Stuck, type Tools } from "./run";
@@ -284,6 +285,7 @@ const workOnRun = async (run: FlowRun) => {
       ...(outcome.memory.size ? {} : finished()),
     });
   });
+  keepLog(run, from, outcome.logs);
   if (outcome.memory.size) {
     // After the rest is safe. The other way around, a message could count as
     // seen before without having been sent.

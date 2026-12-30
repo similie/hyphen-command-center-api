@@ -81,25 +81,28 @@ const work = async () => {
   busy = false;
 };
 const inBox = async (order: Order) => {
-  const answer = await new Promise<Answer>((done) => {
+  const { problem, reason = "", line: at, ...answer } = await new Promise<Answer>((done) => {
     line.push({ ...order, done });
     void work();
   });
-  const { problem, reason = "", line: at } = answer;
-  if (problem) {
-    throw new Stop(problem, {
+  const stop =
+    problem &&
+    new Stop(problem, {
       ...(problem === "code" && { reason, ...(at && { line: at }) }),
       ...(problem === "too_long" && { seconds: LIMITS.seconds }),
     });
-  }
-  return answer;
+  return { ...answer, stop };
 };
 
 export type CodeInput = { message: unknown; device: unknown; received: unknown; found: unknown };
 
+/** `said` is what it wrote to the console, also when it stopped after that. */
 export const runCode = async (code: string, input: CodeInput) => {
-  const { back, said = [] } = await inBox({ code, input: JSON.stringify(input) });
-  return { back: JSON.parse(back!) as unknown, said };
+  const { back, said = [], stop } = await inBox({ code, input: JSON.stringify(input) });
+  return stop ? { said, stop } : { said, back: JSON.parse(back!) as unknown };
 };
 /** Only reads it. Nothing in the code happens. */
-export const readCode = async (code: string) => void (await inBox({ code }));
+export const readCode = async (code: string) => {
+  const { stop } = await inBox({ code });
+  if (stop) throw stop;
+};

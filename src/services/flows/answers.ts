@@ -1,21 +1,19 @@
 import { type EntityManager, NotFoundError } from "@similie/ellipsies";
-import { Connection, Device, Flow, FlowDelivery } from "../../models";
+import { Connection, Flow, FlowDelivery } from "../../models";
 import type { FlowAnswer, FlowDocument, FlowRequest, StoredMessage } from "../../models/types";
 import { isId } from "../check";
-import { soon } from "../redis-outage";
 import { type Content, preview, readText, type Said } from "./connect";
 import { sendsIn } from "./document";
-import { db, queue } from "./line";
+import { devicesOf, keep, kept } from "./kept";
+import { db } from "./line";
 import { byId, some } from "./lost";
 import { partsOf } from "./steps";
 
 /**
  * What other systems answered last, for people who want to see it and to try
- * a flow with it. It is only in Redis, a few for each step, and gone after a
- * day. What a flow does with an answer doesn't depend on it.
+ * a flow with it. What a flow does with an answer doesn't depend on it.
  */
 const KEPT = 20;
-const KEPT_FOR = 24 * 60 * 60;
 const LONGEST = 32 * 1024;
 
 type Kept = Said & Pick<FlowAnswer, "at" | "took" | "tries" | "arrived" | "cut" | "reason"> & {
@@ -23,15 +21,13 @@ type Kept = Said & Pick<FlowAnswer, "at" | "took" | "tries" | "arrived" | "cut" 
   device?: string | null;
 };
 const keyOf = (flow: string, step: string) => `flow-answers:${flow}:${step}`;
-const redis = () => queue("flow-deliveries").client;
 
-/** Nobody waits for this, and nothing goes wrong without it. */
 export const keepAnswer = (
   { id, flow, step, device, tries }: FlowDelivery,
   { since, text, ...said }: Said & Pick<Kept, "arrived" | "reason"> & { since: number },
 ) => {
   const cut = !!text && text.length > LONGEST;
-  const kept: Kept = {
+  const one: Kept = {
     delivery: id as string,
     device,
     tries,
@@ -41,30 +37,18 @@ export const keepAnswer = (
     ...(text !== undefined && { text: cut ? text.slice(0, LONGEST) : text }),
     ...(cut && { cut }),
   };
-  const key = keyOf(flow, step);
-  redis()
-    .then((client) =>
-      client.multi().lpush(key, JSON.stringify(kept)).ltrim(key, 0, KEPT - 1).expire(key, KEPT_FOR).exec(),
-    )
-    .catch((error) => console.error("Could not keep an answer:", error.message));
+  keep(new Map([[keyOf(flow, step), [one]]]), KEPT);
 };
-
-const keptFor = async (flow: string, step: string): Promise<Kept[]> => {
-  const all: string[] = await soon(redis().then((client) => client.lrange(keyOf(flow, step), 0, KEPT - 1)));
-  const oldest = Date.now() - KEPT_FOR * 1000;
-  return all.map((one) => JSON.parse(one) as Kept).filter(({ at }) => Date.parse(at) >= oldest);
-};
-const about = ({ id, name, identity }: Device): StoredMessage["device"] => ({ id: id as string, name: name ?? null, identity });
-const devicesOf = async (all: Kept[]) => byId(await Device.findBy({ id: some(all.map(({ device }) => device)) }));
+const keptFor = (flow: string, step: string) => kept<Kept>(keyOf(flow, step), KEPT);
 
 /** The last ones of a step, the newest first, with what was sent. */
 export const answersOf = async (id: string, step: unknown): Promise<FlowAnswer[]> => {
   if (!isId(id) || !(await Flow.existsBy({ id: id as any }))) throw new NotFoundError("There is no such flow");
-  const kept = await keptFor(id, String(step ?? ""));
-  if (!kept.length) return [];
-  const [devices, deliveries] = await Promise.all([
-    devicesOf(kept),
-    FlowDelivery.findBy({ id: some(kept.map(({ delivery }) => delivery)) }).then(byId),
+  const all = await keptFor(id, String(step ?? ""));
+  if (!all.length) return [];
+  const [deviceOf, deliveries] = await Promise.all([
+    devicesOf(all),
+    FlowDelivery.findBy({ id: some(all.map(({ delivery }) => delivery)) }).then(byId),
   ]);
   const connections = byId(await Connection.findBy({ id: some([...deliveries.values()].map(({ connection }) => connection)) }));
   const sentIn = (delivery: FlowDelivery | undefined): FlowRequest | undefined => {
@@ -76,9 +60,9 @@ export const answersOf = async (id: string, step: unknown): Promise<FlowAnswer[]
       return undefined;
     }
   };
-  return kept.map(({ delivery, device, ...one }) => {
-    const [from, sent] = [devices.get(device ?? ""), sentIn(deliveries.get(delivery))];
-    return { id: `${delivery}-${one.tries}`, device: from ? about(from) : null, ...one, ...(sent && { sent }) };
+  return all.map(({ delivery, device, ...one }) => {
+    const sent = sentIn(deliveries.get(delivery));
+    return { id: `${delivery}-${one.tries}`, device: deviceOf(device), ...one, ...(sent && { sent }) };
   });
 };
 
@@ -115,7 +99,7 @@ const MOST_SHOWN = 25;
 /** What would come into a flow that starts from the answers of a connection, the newest first. */
 export const messagesFrom = async (connection: string, before: Date): Promise<StoredMessage[]> => {
   const all = (await lastFrom(connection)).filter(({ at }) => Date.parse(at) < +before);
-  const devices = await devicesOf(all);
+  const deviceOf = await devicesOf(all);
   const runs = byId(
     await FlowDelivery.find({ where: { id: some(all.map(({ delivery }) => delivery)) }, select: ["id", "content"] as any }),
   );
@@ -128,10 +112,10 @@ export const messagesFrom = async (connection: string, before: Date): Promise<St
   };
   return all
     .flatMap(({ delivery, device, at, value }) => {
-      const from = devices.get(device ?? "");
+      const from = deviceOf(device);
       if (!from) return [];
       const topic = String((runs.get(delivery)?.content.received as { topic?: string } | undefined)?.topic ?? "");
-      return parts(value).map((content, i) => ({ id: `${delivery}-${i}`, device: about(from), topic, receivedAt: new Date(at), content }));
+      return parts(value).map((content, i) => ({ id: `${delivery}-${i}`, device: from, topic, receivedAt: new Date(at), content }));
     })
     .slice(0, MOST_SHOWN);
 };

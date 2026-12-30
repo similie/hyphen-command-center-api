@@ -16,7 +16,7 @@ web app. To run the two together, start with the Docker Compose file over there.
 - **Problems:** a device that is silent, low on battery or losing its signal, from when it starts until it ends. Hyphen looks at the health of devices, not at what they measure
 - **Firmware:** builds it from your repository in a container of its own, for an update over the air or over USB
 - **Forwarders:** send measurements on over HTTP or MQTT, for the whole fleet, a site, a sensor or one device
-- **Flows:** the next step after forwarders. A message goes through steps that rename, decode, compare, wait or ask, and on to one or more places. Each destination is tried again by itself, and what still doesn't arrive can be sent again. What another system answers can go on to the next one. People draw them in Command Center, and try them on stored messages
+- **Flows:** the next step after forwarders. A message goes through steps that rename, decode, compare, wait or ask, and on to one or more places. Each destination is tried again by itself, and what still doesn't arrive can be sent again. What another system answers can go on to the next one. People draw them in Command Center, try them on stored messages, and see what comes through a step in its log
 - **Visits:** what somebody checked and changed next to a device, from the phone app
 
 ## How it fits together
