@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## 2.2.0 (2026-12-31)
+
+Goes together with Command Center 2.2.0. **Before you start it:** make a backup of the database and run
+`npm run migrate`. It adds one table and changes nothing else. There is no version 2.1 of the API.
+
+### Features
+
+* A device keeps settings of its own for flashing, such as the WiFi of its site. A build uses them instead of the values of its profile
+* A setting of a profile can be a password. Once it is kept for a device, nobody can read it again, and it stays out of the log of a build. Keeping settings needs an `ENV_SECRET_KEY` of exactly 32 characters
+
+### Fixes
+
+* The firmware builder uses the ESP32 platform 6.12.0, which HyphenOS compiles with. The newest one stopped every build in a new install. The first start makes the image of the builder again, so builds wait for that
+* The profile a new install starts with names library versions that exist. In an install from before, look for `envirodiy/SDI-12@2.1.4` in the build script of your profiles: PlatformIO no longer has it. `https://github.com/similie/Arduino-SDI-12.git#v2.3.3` takes its place
+
 ## 2.0.2 (2026-12-30)
 
 The database needs no update after 2.0.1.
