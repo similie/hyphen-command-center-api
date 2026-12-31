@@ -148,7 +148,7 @@ export class DeviceProfile extends EllipsiesBaseModelUUID {
         },
         script:
           "[env:esp32dev]\n" +
-          "platform = espressif32\n" +
+          "platform = espressif32@6.12.0\n" +
           "board = esp32dev\n" +
           "framework = arduino\n" +
           "monitor_speed = 115200\n" +
@@ -162,8 +162,8 @@ export class DeviceProfile extends EllipsiesBaseModelUUID {
           "  src/certs/private-key.pem\n" +
           "  src/certs/isrgrootx1.pem\n" +
           "lib_deps = \n" +
-          "    guernica0131/HyphenConnect@^1.0.12\n" +
-          "    envirodiy/SDI-12@2.1.4\n" +
+          "    guernica0131/HyphenConnect@^1.4.0\n" +
+          "    https://github.com/similie/Arduino-SDI-12.git#v2.3.3\n" +
           "    emanuelefeola/ArduinoHttpClient@^0.5.0\n" +
           "    ArduinoJson@^7.4.2\n" +
           "    https://github.com/similie/Adafruit-VC0706-Serial-Camera-Library\n" +

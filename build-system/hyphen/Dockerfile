@@ -11,8 +11,9 @@ WORKDIR /workspace
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# The version HyphenOS compiles with. The newest one can break every build.
 RUN pip install --no-cache-dir platformio && \
-    pio platform install espressif32 \
+    pio platform install espressif32@6.12.0 \
       --with-package framework-arduinoespressif32 \
       --with-package toolchain-xtensa-esp32 \
       --with-package tool-mkspiffs
