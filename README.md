@@ -167,9 +167,19 @@ comes in through Command Center, with a session for one call that names the app 
 
 - An app with sites only hears of their devices. About any other it gets the same answer as about one that isn't there.
 - It never gets people, settings, keys or certificates.
-- Each app has 600 calls a minute, over all copies of the API.
+- Each app has 600 calls a minute, over all copies of the API, and as many again to listen.
 - Programs of others count on these addresses and shapes, so they only ever get more. Anything else needs a `v2`
   beside it. The same shapes are in `src/types.ts` of the SDK.
+
+An app can also listen, see `src/services/apps/listen.ts`. It asks `POST /apps/v1/listeners/{name}` again and again,
+and each answer waits up to 25 seconds until something happens. What happened is in the table `event`, in one order
+for all copies of the API, and `event_listener` has how far each program is:
+
+- A message and its event are stored together or not at all. So are a problem that starts or ends and its event.
+- Nobody gets a place in that order before the one before it can be seen. So a program that is done up to a place
+  has missed nothing before it. This is why messages are stored one after another (`src/services/events.ts`).
+- Once a minute, Hyphen looks which devices went silent or came back.
+- Events stay for 30 days. A listener that comes back later is told from when until when it missed something.
 
 ## Work on it
 

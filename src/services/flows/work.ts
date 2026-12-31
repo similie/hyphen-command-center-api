@@ -9,6 +9,7 @@ import {
 } from "../../models";
 import type { FlowDocument, FlowStart } from "../../models/types";
 import { isFromUs } from "../commands";
+import { forgetEvents, forgetListeners } from "../events";
 import { soon } from "../redis-outage";
 import { runCode } from "./box";
 import { keepAnswer, listeningTo } from "./answers";
@@ -419,7 +420,7 @@ export const startFlows = async () => {
   workOn("flow_run", 10, nextRun);
   workOn("flow_delivery", 20, nextDelivery);
   QueueManager.get.worker(EVERYWHERE, (job: JobValue) =>
-    job.name === OLD ? Promise.all([forgetOld(), forgetCalls()]) : lookEverywhere(),
+    job.name === OLD ? Promise.all([forgetOld(), forgetCalls(), forgetEvents(), forgetListeners()]) : lookEverywhere(),
   );
   const opts = { removeOnComplete: true, removeOnFail: 1 };
   await queue(EVERYWHERE).upsertJobScheduler(EVERYWHERE, { every: 60 * SECOND }, { name: EVERYWHERE, opts });

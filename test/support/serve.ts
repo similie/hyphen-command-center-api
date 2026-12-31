@@ -16,6 +16,7 @@ import {
   startServer,
 } from "src/services";
 import { forgetCalls } from "src/services/agents/record";
+import { forgetEvents, forgetListeners } from "src/services/events";
 import { runCode } from "src/services/flows/box";
 import { forgetOld, lookEverywhere } from "src/services/flows/line";
 import { runFlow } from "src/services/flows/run";
@@ -194,7 +195,7 @@ createServer(async (req, res) => {
     }
     if (url.pathname === "/slow-memory") return answer((slow = JSON.parse(body).ms));
     if (url.pathname === "/look-everywhere") return answer(await lookEverywhere());
-    if (url.pathname === "/forget-old") return answer(await Promise.all([forgetOld(), forgetCalls()]));
+    if (url.pathname === "/forget-old") return answer(await Promise.all([forgetOld(), forgetCalls(), forgetEvents(), forgetListeners()]));
     if (url.pathname === "/patience") {
       const { seconds } = JSON.parse(body);
       if (seconds) process.env.AGENT_ANSWER_SECONDS = String(seconds);

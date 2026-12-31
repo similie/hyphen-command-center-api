@@ -21,3 +21,4 @@ export { default as DeviceVisit } from "./device-visit";
 export { default as Connection } from "./connection";
 export { AgentCall, AgentRules } from "./agent";
 export { Flow, FlowVersion, FlowRun, FlowDelivery } from "./flow";
+export { Event, EventListener } from "./event";

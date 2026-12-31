@@ -3,12 +3,13 @@ import { QueueManager, RedisCache } from "@similie/hyphen-command-server-types";
 import { SILENT_FOR } from "../models/silent-for";
 import type { ProblemDetail, ProblemKind, ProblemLimits } from "../models/types";
 import { MqttClientManager } from "../mqtt";
+import { addTurns } from "./events";
 import { rulesOf } from "./problem-signs";
-import { end, type Opening, remembered, saving, start, tell } from "./problems";
+import { type Changed, end, type Opening, remembered, saving, start, tell } from "./problems";
 
 /**
- * Every minute, once for all copies of Hyphen: which devices went silent, and
- * which problems managers should hear about.
+ * Every minute, once for all copies of Hyphen: which devices went silent or came
+ * back, and which problems managers should hear about.
  */
 
 const MINUTE = 60_000;
@@ -37,7 +38,7 @@ const listeningNow = async (): Promise<Listening> => {
 };
 
 // ---------- silent devices
-const checkSilence = async (db: EntityManager, since: number, changed: Set<string>) => {
+const checkSilence = async (db: EntityManager, since: number, changed: Changed) => {
   // It speaks again, or its profile doesn't call this a problem any more.
   const open: { id: string; kind: ProblemKind; limits: ProblemLimits | null; heard: boolean }[] =
     await db.query(
@@ -176,6 +177,7 @@ export const checkProblems = async () => {
     const { since, connected } = await listeningNow();
     await checkSilence(db, since, changed);
     await sendEmails(db, connected);
+    await addTurns(db, since);
   });
 };
 

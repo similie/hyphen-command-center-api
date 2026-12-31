@@ -24,6 +24,7 @@ import {
 import { SILENT_FOR } from "../models/silent-for";
 import type { ProblemDetail } from "../models/types";
 import { conflict, isId, refuse } from "./check";
+import { addProblems } from "./events";
 import {
   batteryIn,
   judge,
@@ -63,11 +64,20 @@ export const shown = ({
 });
 export type ShownProblem = ReturnType<typeof shown>;
 
+/** Which problems changed. The value is true for one that started or ended. */
+export class Changed extends Map<string, boolean> {
+  public also = (id: string) => this.set(id, this.get(id) ?? false);
+  public turned = (id: string) => this.set(id, true);
+}
 /** Collects what changed, and tells it once it is saved. */
-export const saving = async <T>(work: (db: EntityManager, changed: Set<string>) => Promise<T>) => {
-  const changed = new Set<string>();
-  const result = await database().transaction((db) => work(db, changed));
-  const problems = changed.size ? await DeviceProblem.findBy({ id: In([...changed] as UUID[]) }) : [];
+export const saving = async <T>(work: (db: EntityManager, changed: Changed) => Promise<T>) => {
+  const changed = new Changed();
+  const result = await database().transaction(async (db) => {
+    const done = await work(db, changed);
+    await addProblems(db, [...changed].filter(([, turned]) => turned).map(([id]) => id));
+    return done;
+  });
+  const problems = changed.size ? await DeviceProblem.findBy({ id: In([...changed.keys()] as UUID[]) }) : [];
   for (const problem of problems) await tell("changed", shown(problem));
   return result;
 };
@@ -83,7 +93,7 @@ export type Opening = Required<Pick<Sign, "kind" | "detail" | "startedAt">> & {
  * on instead. What was there already on the day that Hyphen learned to look
  * is no news, so nobody gets an email about it.
  */
-export const start = async (db: EntityManager, openings: Opening[], changed: Set<string>) => {
+export const start = async (db: EntityManager, openings: Opening[], changed: Changed) => {
   if (!openings.length) return;
   const asked = openings.map(({ device, kind, sensor = "", detail, startedAt }) => ({
     device, kind, sensor, detail, started_at: new Date(startedAt),
@@ -120,7 +130,7 @@ export const start = async (db: EntityManager, openings: Opening[], changed: Set
      SELECT "id" FROM "again" UNION ALL SELECT "id" FROM "new"`,
     [JSON.stringify(asked), PROBLEMS_SINCE],
   );
-  for (const { id } of started) changed.add(id);
+  for (const { id } of started) changed.turned(id);
 };
 
 const isSame = (a: object, b: object) =>
@@ -131,20 +141,20 @@ const bringUpToDate = async (
   db: EntityManager,
   { id, detail }: DeviceProblem,
   news: ProblemDetail,
-  changed: Set<string>,
+  changed: Changed,
 ) => {
   if (isSame(detail, news)) return;
   await db.update(DeviceProblem, { id }, { detail: { ...detail, ...news } as object });
-  changed.add(id as string);
+  changed.also(id as string);
 };
 
-export const end = async (db: EntityManager, ids: string[], changed: Set<string>) => {
+export const end = async (db: EntityManager, ids: string[], changed: Changed) => {
   if (!ids.length) return;
   const [ended] = await db.query(
     `UPDATE "device_problem" SET "ended_at" = now() WHERE "id" = ANY($1) AND "ended_at" IS NULL RETURNING "id"`,
     [ids],
   );
-  for (const { id } of ended) changed.add(id);
+  for (const { id } of ended) changed.turned(id);
 };
 
 // ---------- what a device says
@@ -270,14 +280,14 @@ const byId = async (id: unknown) => {
   return problem;
 };
 /** Changes an open problem. */
-const change = async (id: unknown, where: string, set: string, values: unknown[] = []) => {
+const change = async (id: unknown, where: string, set: string, values: unknown[] = [], ends = false) => {
   const { id: found } = await byId(id);
   const affected = await saving(async (db, changed) => {
     const [rows] = await db.query(
       `UPDATE "device_problem" SET ${set} WHERE "id" = $1 AND "ended_at" IS NULL AND ${where} RETURNING "id"`,
       [found, ...values],
     );
-    if (rows.length) changed.add(found as string);
+    if (rows.length) changed[ends ? "turned" : "also"](found as string);
     return rows.length as number;
   });
   const now = await byId(id);
@@ -308,5 +318,5 @@ export const releaseProblem = async (id: unknown) => {
 /** The others end by themselves when the device recovers. */
 export const closeProblem = async (id: unknown) => {
   if ((await byId(id)).kind !== "rolled_back") refuse("This one closes by itself when the device recovers");
-  return shown((await change(id, "true", `"ended_at" = now()`)).now);
+  return shown((await change(id, "true", `"ended_at" = now()`, [], true)).now);
 };

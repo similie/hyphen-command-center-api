@@ -36,4 +36,5 @@ export const migrations: {
   { name: "2026-12 flows" },
   { name: "2026-12 agents" },
   { name: "2026-12 settings of a device for flashing" },
+  { name: "2026-12 events" },
 ];

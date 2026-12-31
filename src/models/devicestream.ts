@@ -8,6 +8,8 @@ import {
   Index,
 } from "@similie/ellipsies";
 import { RedisCache } from "@similie/hyphen-command-server-types";
+import { randomUUID } from "node:crypto";
+import { eventOf, keepWithEvent } from "../services/events";
 import { COUNT_WEEKS } from "../services/week-count";
 import { Device } from "./device";
 
@@ -59,19 +61,24 @@ export default class DeviceStreams extends EllipsiesBaseModelUUID {
     payload: string | Buffer,
     /** False for a message to the device, which says nothing about it. */
     fromDevice = true,
-    id?: string,
+    id: string = randomUUID(),
+    /** The id of the device, for those who listen to what happens. */
+    device?: string,
   ) {
     if (fromDevice) {
       const agent = new QueryAgent<Device>(Device, { where: { identity } });
       await agent.updateByQuery({ lastTouched: new Date() });
     }
     const stream = new DeviceStreams();
-    if (id) stream.id = id as DeviceStreams["id"];
+    stream.id = id as DeviceStreams["id"];
     stream.device = identity;
     stream.topic = topic;
     stream.payload = Buffer.from(payload); // payload could already be a Buffer
-    const saved = await stream.save();
-    return saved;
+    const kind = fromDevice && device && eventOf(topic);
+    if (!kind) return stream.save();
+    stream.createdAt = stream.updatedAt = new Date();
+    await keepWithEvent(kind, device, { ...stream, id });
+    return stream;
   }
 
   public static deviceCacheId(identity: string) {

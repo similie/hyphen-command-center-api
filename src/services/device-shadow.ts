@@ -206,7 +206,7 @@ export class DeviceShadowManager {
     if (!device) {
       return;
     }
-    DeviceStream.logStream(device.identity, topic, message, !isFromUs(topic), id)
+    DeviceStream.logStream(device.identity, topic, message, !isFromUs(topic), id, device.id as string)
       .then(() => {
         console.log(
           `Logged stream for device ${device?.identity} on topic ${topic}`,

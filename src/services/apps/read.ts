@@ -77,7 +77,7 @@ export type ShownDevice = {
   lat: number | null;
   lng: number | null;
 };
-const shown = (found: Found): ShownDevice => ({
+export const shown = (found: Found): ShownDevice => ({
   id: found.id,
   identity: found.identity,
   name: found.name,
@@ -120,7 +120,7 @@ const idsOf = async (app: App, { table, what, mine }: typeof SITE, text: string)
   );
   return found.length ? found.map(({ id }) => id) : missing(`There is no ${what} "${text}"`);
 };
-const filtered = async (app: App, asked: Asked) => {
+export const filtered = async (app: App, asked: Asked) => {
   const values: unknown[] = [app.sites];
   const where = [MINE];
   const add = (condition: (place: string) => string, value: unknown) => where.push(condition(`$${values.push(value)}`));
@@ -134,6 +134,20 @@ const filtered = async (app: App, asked: Asked) => {
     add((part) => `("d"."name" ILIKE ${part} OR "d"."identity" ILIKE ${part})`, `%${text.replace(/[\\%_]/g, "\\$&")}%`);
   }
   return { where, values, add };
+};
+/** By id or exact name. */
+export const highlightsCalled = (all: Highlight[], text: string) => {
+  const found = all.filter(({ id, name }) => id === text.toLowerCase() || name.toLowerCase() === text.toLowerCase());
+  return found.length ? found : missing(`There is no highlight "${text}"`);
+};
+/** Only the devices that can measure one of these. */
+export const thatMeasure = ({ values, where }: Awaited<ReturnType<typeof filtered>>, highlights: Highlight[]) => {
+  const sources = highlights.flatMap((one) => one.sources);
+  values.push(sources.flatMap(({ profile }) => profile ?? []), sources.flatMap(({ sensor }) => sensor ?? []));
+  const [profiles, sensors] = [values.length - 1, values.length];
+  where.push(
+    `("d"."profile" = ANY($${profiles}::uuid[]) OR EXISTS (SELECT 1 FROM "device_sensor" "h" WHERE "h"."device" = "d"."id" AND "h"."sensor" = ANY($${sensors}::uuid[])))`,
+  );
 };
 /** One page of devices, by name. */
 const somePage = async ({ where, values }: Awaited<ReturnType<typeof filtered>>, asked: Asked, limit: number) => {
@@ -250,26 +264,16 @@ export type Latest = {
 export const latest = async (app: App, asked: Asked): Promise<Page<Latest>> => {
   only(asked, ...FILTERS, "highlight", "limit", "cursor");
   const limit = limitIn(asked, 50, 200);
-  const chosen = textIn(asked, "highlight")?.toLowerCase();
+  const chosen = textIn(asked, "highlight");
   const about = await filtered(app, asked);
-  if (chosen) {
-    const all = await Highlight.find();
-    const wanted = all.filter(({ id, name }) => id === chosen || name.toLowerCase() === chosen);
-    if (!wanted.length) missing(`There is no highlight "${asked.highlight}"`);
-    const sources = wanted.flatMap((one) => one.sources);
-    about.values.push(sources.flatMap(({ profile }) => profile ?? []), sources.flatMap(({ sensor }) => sensor ?? []));
-    const [profiles, sensors] = [about.values.length - 1, about.values.length];
-    about.where.push(
-      `("d"."profile" = ANY($${profiles}::uuid[]) OR EXISTS (SELECT 1 FROM "device_sensor" "h" WHERE "h"."device" = "d"."id" AND "h"."sensor" = ANY($${sensors}::uuid[])))`,
-    );
-  }
+  if (chosen) thatMeasure(about, highlightsCalled(await Highlight.find(), chosen));
   const found = await somePage(about, asked, limit);
   const here = found.slice(0, limit);
   const [{ highlights: all, own }, messages] = await Promise.all([
     knownAbout(here),
     here.length ? lastMessages(here.map(({ identity }) => identity)) : [],
   ]);
-  const highlights = chosen ? all.filter(({ id, name }) => id === chosen || name.toLowerCase() === chosen) : all;
+  const highlights = chosen ? highlightsCalled(all, chosen) : all;
   return pageOf(
     found,
     limit,

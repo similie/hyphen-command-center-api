@@ -32,9 +32,9 @@ export const appIn = (session: any): App | undefined => {
 /** For each app in a minute. A program that goes round in circles is stopped here. */
 const MOST = 600;
 
-/** Counts a call, and says when to come back if there were too many. */
-export const countCall = async ({ id }: App, res: ExpressResponse) => {
-  const { times, seconds } = await tally(`app-calls:${id}`);
+/** Counts a call, and says when to come back if there were too many. Listening has a count of its own. */
+export const countCall = async ({ id }: App, res: ExpressResponse, what: "calls" | "listens" = "calls") => {
+  const { times, seconds } = await tally(`app-${what}:${id}`);
   if (times <= MOST) return;
   res.setHeader("retry-after", String(seconds));
   throw new HttpError(429, `An app can ask ${MOST} times a minute. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`);
