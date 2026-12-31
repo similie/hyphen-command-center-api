@@ -66,6 +66,8 @@ export const lookEverywhere = () => control("/look-everywhere", {});
 export const forgetOld = () => control("/forget-old", {});
 /** So many seconds an agent waits for the answer of a device. Without them, as usual. */
 export const patience = (seconds) => control("/patience", { seconds });
+/** Another key for what the server encrypts, or none. It gives the one before. */
+export const secretKey = (key) => control("/secret-key", { key });
 /** What the stand-ins were asked to do since the last call. */
 export const takeCalls = async () => (await fetch(`${stack.control}/calls`, { method: "DELETE" })).json();
 

@@ -14,6 +14,7 @@ import {
   CommandDescriptionController,
   ConnectionController,
   DecoderController,
+  DeviceBuildSettingController,
   DeviceConfigController,
   DeviceController,
   DeviceProblemController,
@@ -166,6 +167,8 @@ const buildRules = () => {
     getArtifact: MANAGER,
     localFlash: MANAGER,
   });
+  // They hold the WiFi of a site.
+  allow(DeviceBuildSettingController, give(MANAGER, "own", "keep", "counts"));
   allow(HeartbeatController, give(VISITOR, Fn.FIND, Fn.SCHEMA));
   allow(DeviceRegistrationController, give(VISITOR, Fn.FIND, Fn.SCHEMA));
   allow(DeviceStreamController, give(VISITOR, Fn.FIND, Fn.SCHEMA, Fn.COUNT));

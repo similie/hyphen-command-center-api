@@ -37,8 +37,10 @@ import {
 } from "src/services/firmware-key";
 import {
   checkDeviceInScript,
+  isPassword,
   typedBuildValues,
 } from "src/services/build-values";
+import { ownBuildValues } from "src/services/build-settings";
 import {
   BuildPayload,
   DeviceConfigActionType,
@@ -624,7 +626,7 @@ export class Device extends EllipsiesBaseModelUUID {
       const expectedType = schema[key];
 
       // Only process text-like fields
-      if (expectedType !== "string" && expectedType !== "text") continue;
+      if (expectedType !== "string" && expectedType !== "text" && !isPassword(expectedType)) continue;
 
       let value = correctedConfig[key];
 
@@ -694,10 +696,13 @@ export class Device extends EllipsiesBaseModelUUID {
       throw new NotAcceptableError("No source repository found");
     }
 
+    // The profile, then what this device has of its own, then what was typed now.
+    const schema = deviceProfile.configSchema || {};
+    const own = await ownBuildValues(device.id, schema, config ?? {});
     const typed = typedBuildValues(
-      config,
+      { ...own, ...config },
       deviceProfile.defConfigSchema,
-      deviceProfile.configSchema,
+      schema,
     );
     checkDeviceInScript(deviceProfile.script || "", device);
     const updatedConfig = this.correctConfigForPIO(typed, deviceProfile);
@@ -724,6 +729,9 @@ export class Device extends EllipsiesBaseModelUUID {
         "private-key.pem": key,
         "root-ca.pem": ca,
       },
+      passwords: Object.keys(schema)
+        .filter((name) => isPassword(schema[name]) && updatedConfig[name])
+        .map((name) => String(updatedConfig[name]).replace(/\\([ '])/g, "$1")),
     };
   }
 

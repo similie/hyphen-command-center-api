@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import Docker, { Container } from "dockerode";
 import { ExpressResponse } from "@similie/ellipsies";
 import { BuildPayload } from "src/models/types";
+import { withoutPasswords } from "./build-values";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -52,7 +53,7 @@ export class PlatformIOBuilder {
   }
 
   public static async executePayload(
-    payload: BuildPayload,
+    payload: Omit<BuildPayload, "passwords">,
     container: Container,
   ) {
     // It holds keys, and what a command is started with can be read by every
@@ -93,9 +94,11 @@ export class PlatformIOBuilder {
     return hostBuildPath;
   }
   public static async runBuildContainer(
-    payload: BuildPayload,
+    { passwords, ...payload }: BuildPayload,
     res: ExpressResponse,
   ) {
+    const printed = () =>
+      withoutPasswords(passwords, (text) => res.write(`data: ${this.sanitize(text)}\n\n`));
     // console.log("Starting build container with payload for device:", payload);
     if (!payload.repository.containerName) {
       throw new Error("Repository missing container name for build");
@@ -145,9 +148,8 @@ export class PlatformIOBuilder {
       since: 0,
     });
 
-    logStream.on("data", (chunk) => {
-      res.write(`data: ${this.sanitize(chunk)}\n\n`);
-    });
+    const log = printed();
+    logStream.on("data", (chunk) => log.add(chunk.toString("utf8")));
 
     let ready = await this.checkReadyBuild(container);
 
@@ -157,9 +159,8 @@ export class PlatformIOBuilder {
     }
 
     const execStream = await this.executePayload(payload, container);
-    execStream.on("data", (chunk) => {
-      res.write(`data: ${this.sanitize(chunk)}\n\n`);
-    });
+    const answer = printed();
+    execStream.on("data", (chunk) => answer.add(chunk.toString("utf8")));
 
     // ✅ Wait for the exec command (the build) to finish
     await new Promise<void>((resolve) => {
@@ -168,6 +169,8 @@ export class PlatformIOBuilder {
     // i want to know the exit code
     // const result = await container.wait();
     await container.remove({ force: true });
+    log.end();
+    answer.end();
     const zipPath = path.join(buildPath, `${payload.device.identity}.zip`);
     res.write(`data: ${zipPath}\n\n`);
     if (fs.existsSync(zipPath)) {

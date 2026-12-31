@@ -110,6 +110,12 @@ const TABLE = {
     "POST /record": MANAGER,
     ...none(...RAW),
   }),
+  ...generated("buildsettings", NOBODY, NOBODY, {
+    "GET /device/:device": MANAGER,
+    "PUT /device/:device": MANAGER,
+    "GET /profile/:profile": MANAGER,
+    ...none(...RAW),
+  }),
   ...generated("decoders", USER_MANAGER, ADMIN, { "POST /test": ADMIN, "GET /check": USER_MANAGER }),
   ...generated("repositories", USER_MANAGER, ADMIN, none(...RAW)),
   ...generated("certificates", NOBODY, NOBODY, { "GET /download/:identity": ADMIN, ...none(...RAW) }),

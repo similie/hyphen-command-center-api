@@ -14,7 +14,8 @@ web app. To run the two together, start with the Docker Compose file over there.
 - **Commands:** asks a device for a value or gives it an order, and keeps the outcome: answered, refused or no answer
 - **Sites, sensors and highlights:** where devices are, what is connected to which pin, and which values matter. You decide what a value means; nothing is tied to one make of device
 - **Problems:** a device that is silent, low on battery or losing its signal, from when it starts until it ends. Hyphen looks at the health of devices, not at what they measure
-- **Firmware:** builds it from your repository in a container of its own, for an update over the air or over USB
+- **Firmware:** builds it from your repository in a container of its own, for an update over the air or over USB.
+  A device can have settings of its own, such as the WiFi of its site
 - **Forwarders:** send measurements on over HTTP or MQTT, for the whole fleet, a site, a sensor or one device
 - **Flows:** the next step after forwarders. A message goes through steps that rename, decode, compare, wait or ask, and on to one or more places. People draw them in Command Center. See [Flows](#flows)
 - **Agents:** assistants such as Claude look at the fleet, over the [Model Context Protocol](https://modelcontextprotocol.io). They find devices, values, payloads and orders. Once an admin allows it, they also read variables from devices and run functions
@@ -94,7 +95,7 @@ It answers on port 1612, and makes its tables in an empty database by itself.
 | Setting | What it is |
 | --- | --- |
 | `JWT_CLIENT_SECRET` | Needed, and the same as in Command Center. `openssl rand -hex 32` |
-| `ENV_SECRET_KEY` | Protects the saved secrets of forwarders and connections. Exactly 32 characters: `openssl rand -hex 16` |
+| `ENV_SECRET_KEY` | Protects the saved secrets of forwarders and connections, and what a device is flashed with instead of the value of its profile. Exactly 32 characters: `openssl rand -hex 16` |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_DATABASE` | A database of its own, not the one of Command Center |
 | `REDIS_CONFIG_URL` | The same Redis and the same database number as Command Center |
 | `MQTT_IOT_ENDPOINT`, `MQTT_IOT_PORT` | Your AWS IoT endpoint, port 8883 |

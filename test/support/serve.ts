@@ -63,6 +63,7 @@ CertificateManager.init(new PretendCertificates());
 (MqttClientManager as any).serviceRunner = { addToQueue: (topic: string) => note("queued", topic) };
 (PlatformIOBuilder as any).runBuildContainer = async (payload: any, res: any) => {
   note("built", { device: payload.device.identity, sshKey: payload.repository.sshKey, script: payload.profile.script });
+  note("passwords", payload.passwords);
   res.write("data: Build complete\n\n");
   res.write(`data: __BUILD_ID__:${randomUUID()}\n\n`);
 };
@@ -199,6 +200,13 @@ createServer(async (req, res) => {
       if (seconds) process.env.AGENT_ANSWER_SECONDS = String(seconds);
       else delete process.env.AGENT_ANSWER_SECONDS;
       return answer(null);
+    }
+    if (url.pathname === "/secret-key") {
+      const { key } = JSON.parse(body);
+      const before = process.env.ENV_SECRET_KEY;
+      if (key === null) delete process.env.ENV_SECRET_KEY;
+      else process.env.ENV_SECRET_KEY = key;
+      return answer(before);
     }
     if (url.pathname === "/check-problems") return answer(await checkProblems());
     if (url.pathname === "/start-problem-check") return answer(await startProblemCheck());

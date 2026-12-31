@@ -18,6 +18,35 @@ const checkText = (name: string, value: string) => {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** The kind of a setting that nobody reads again once it is kept. */
+export const isPassword = (kind: unknown): kind is "password" => kind === "password";
+
+const SHORTEST = 4;
+/**
+ * Takes passwords out of what a build prints, for example when the compiler
+ * quotes a line. It gives whole lines, because one can come in two parts.
+ */
+export const withoutPasswords = (passwords: string[], say: (text: string) => void) => {
+  const all = passwords
+    .flatMap((password) => [password, password.replace(/[ ']/g, "\\$&")])
+    .filter((password) => password.length >= SHORTEST)
+    .sort((a, b) => b.length - a.length);
+  const hide = (text: string) => all.reduce((left, one) => left.replaceAll(one, "•••"), text);
+  let rest = "";
+  return {
+    add: (text: string) => {
+      const end = (rest + text).lastIndexOf("\n") + 1;
+      const lines = (rest + text).slice(0, end);
+      rest = (rest + text).slice(end);
+      if (lines) say(hide(lines));
+    },
+    end: () => {
+      if (rest) say(hide(rest));
+      rest = "";
+    },
+  };
+};
+
 /**
  * Checks what someone typed in the firmware form. Whoever may edit the script
  * chose the defaults, so those are left as they are.

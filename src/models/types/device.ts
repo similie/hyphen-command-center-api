@@ -16,6 +16,8 @@ export interface BuildPayload {
   profile: DeviceProfile;
   repository: SourceRepository;
   certificates: Record<string, string>;
+  /** What must not be in the log. The builder doesn't get this list. */
+  passwords: string[];
 }
 export type DeviceContentItems = {
   heartbeat: Heartbeat;
