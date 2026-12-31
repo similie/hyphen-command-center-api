@@ -138,6 +138,10 @@ const TABLE = {
   "GET apps/v1/listeners": NOBODY,
   "POST apps/v1/listeners/:name": NOBODY,
   "DELETE apps/v1/listeners/:name": NOBODY,
+  "POST apps/v1/devices/:device/orders": NOBODY,
+  "GET apps/v1/orders/:id": NOBODY,
+  "DELETE apps/v1/orders/:id": NOBODY,
+  "DELETE apps/:id/orders": ADMIN,
 };
 
 // A request that gets past the role check and then does nothing much.

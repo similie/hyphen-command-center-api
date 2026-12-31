@@ -404,7 +404,9 @@ export const orderInWords = (order: DeviceConfig, device: string, about: Command
     ? meta.agent.id === agent.id
       ? "you"
       : `the agent "${meta.agent.name}"`
-    : user && (user === agent.person.uid ? (agent.person.name ?? "the person of this connection") : "someone else");
+    : meta.app
+      ? `the app "${meta.app.name}"`
+      : user && (user === agent.person.uid ? (agent.person.name ?? "the person of this connection") : "someone else");
   return {
     device,
     identity,

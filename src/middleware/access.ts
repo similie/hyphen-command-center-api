@@ -12,6 +12,7 @@ import {
   AgentController,
   AgentsController,
   AppController,
+  AppsController,
   CommandDescriptionController,
   ConnectionController,
   DecoderController,
@@ -250,7 +251,8 @@ const buildRules = () => {
   allow(AgentController, { answer: "AGENT" });
   // Everyone who can connect an agent can stop them all.
   allow(AgentsController, { ...give(MANAGER, "rules", "stop", "calls", "keepBack"), change: ADMIN });
-  allow(AppController, give("APP", "about", "sites", "profiles", "highlights", "devices", "device", "readings", "latest", "problems", "listeners", "listen", "endListener"));
+  allow(AppController, give("APP", "about", "sites", "profiles", "highlights", "devices", "device", "readings", "latest", "problems", "listeners", "listen", "endListener", "give", "order", "takeBack"));
+  allow(AppsController, { keepBack: ADMIN });
   return rules;
 };
 

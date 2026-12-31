@@ -91,7 +91,7 @@ export const shown = (found: Found): ShownDevice => ({
 });
 
 /** By its identity, its id or its exact name. */
-const deviceNamed = async (app: App, text: string): Promise<Found> => {
+export const deviceNamed = async (app: App, text: string): Promise<Found> => {
   const found = await query<Found>(
     `SELECT ${COLUMNS} ${FROM_DEVICES} WHERE ${MINE}
         AND ("d"."identity" = $2 OR "d"."id"::text = lower($2) OR lower("d"."name") = lower($2))

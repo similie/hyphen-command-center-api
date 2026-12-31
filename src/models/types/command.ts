@@ -37,4 +37,6 @@ export type CommandMeta = {
   reason?: string;
   /** The agent that gave it, for the person in `user`. */
   agent?: { id: string; name: string };
+  /** The app that gave it. Then there is no person. */
+  app?: { id: string; name: string };
 };

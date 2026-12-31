@@ -15,7 +15,7 @@ const MINUTE = 60_000;
 /** Assistants give up on a tool after half a minute or so, and a device may take longer. */
 const patience = () => (Number(process.env.AGENT_ANSWER_SECONDS) || 20) * 1000;
 
-const takes = ({ input: { kind, min, max, whole, unit, choices } }: CommandDescription) => {
+export const takes = ({ input: { kind, min, max, whole, unit, choices } }: CommandDescription) => {
   if (kind === "none") return "no value";
   if (kind === "choice") return `one of these: ${choices!.map(({ value, label }) => `${value} (${label})`).join(", ")}`;
   const limits =
@@ -28,7 +28,7 @@ const takes = ({ input: { kind, min, max, whole, unit, choices } }: CommandDescr
           : "";
   return `a ${whole ? "whole " : ""}number${limits}${unit ? ` (${unit})` : ""}`;
 };
-const isTaken = (about: CommandDescription, value: string) =>
+export const isTaken = (about: CommandDescription, value: string) =>
   about.input.kind === "none" ? !value.trim() : accepts(about, value);
 
 /** What came of it, once the device answered or somebody has waited long enough. */

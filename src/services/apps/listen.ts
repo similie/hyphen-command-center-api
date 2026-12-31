@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { HttpError } from "@similie/ellipsies";
-import { Highlight } from "../../models";
+import { CommandDescription, Highlight } from "../../models";
 import { EVENT_KINDS, type EventDetail, type EventKind } from "../../models/types";
 import { conflict, onlyKnown, refuse } from "../check";
+import { closest } from "../commands";
 import { lastPlace, newsAfter } from "../events";
 import { COLUMNS, type Found, FROM_DEVICES, query } from "../fleet";
 import type { Asked } from "./asked";
+import { type Order, orderOf } from "./orders";
 import { filtered, highlightsCalled, type Problem, type ShownDevice, shown, thatMeasure } from "./read";
 import { inShort, knownAbout, type Reading, readingOf } from "./reading";
 import type { App } from "./who";
@@ -27,6 +29,8 @@ export type AppEvent = {
   /** The device as it is now, except that it is online or not as it was then. */
   | { kind: "online" | "offline"; data: ShownDevice }
   | { kind: "problem"; data: Problem }
+  /** What came of an order that this app gave. */
+  | { kind: "answer"; data: Order }
 );
 export type News = {
   events: AppEvent[];
@@ -151,9 +155,9 @@ const filterOf = async (app: App, { device, site, profile, highlight }: Asking) 
 };
 type Filter = Awaited<ReturnType<typeof filterOf>>;
 
-const between = ({ about: { where, values } }: Filter, kinds: EventKind[], after: bigint, upTo: bigint, limit: number) => {
-  const all = [...values, kinds, String(after), String(upTo)];
-  const [k, a, u] = [2, 1, 0].map((back) => `$${all.length - back}`);
+const between = (app: App, { about: { where, values } }: Filter, kinds: EventKind[], after: bigint, upTo: bigint, limit: number) => {
+  const all = [...values, app.id, kinds, String(after), String(upTo)];
+  const [me, k, a, u] = [3, 2, 1, 0].map((back) => `$${all.length - back}`);
   return query<Happened>(
     `SELECT ${COLUMNS}, "e"."place", "e"."kind", "e"."detail", "e"."created_at" AS "at",
             "m"."id" AS "message", "m"."topic", "m"."payload", "m"."created_at" AS "received"
@@ -161,6 +165,7 @@ const between = ({ about: { where, values } }: Filter, kinds: EventKind[], after
        JOIN "event" "e" ON "e"."device" = "d"."id"
        LEFT JOIN "device_streams" "m" ON "m"."id" = "e"."message"
       WHERE "e"."place" > ${a}::bigint AND "e"."place" <= ${u}::bigint AND "e"."kind" = ANY(${k}::varchar[]) AND ${where.join(" AND ")}
+        AND ("e"."kind" <> 'answer' OR "e"."detail" ->> 'app' = ${me})
       ORDER BY "e"."place" LIMIT ${limit}`,
     all,
   );
@@ -170,6 +175,7 @@ const show = async (rows: Happened[], only?: Filter["only"]): Promise<AppEvent[]
   const messages = rows.filter(({ message }) => message);
   const { highlights: all, own } = messages.length ? await knownAbout(messages) : { highlights: [], own: undefined };
   const highlights = only ? all.filter(({ id }) => only.includes(id)) : all;
+  const descriptions = rows.some(({ kind }) => kind === "answer") ? await CommandDescription.find() : [];
   return rows.flatMap((row): AppEvent[] => {
     const { place, kind, detail, at, message, topic, payload, received } = row;
     const mark = createHash("sha256").update(`${place} ${row.id} ${message} ${at.toISOString()}`).digest("hex");
@@ -182,6 +188,11 @@ const show = async (rows: Happened[], only?: Filter["only"]): Promise<AppEvent[]
     if (kind === "problem") {
       const { together: _together, ...rest } = detail!.problem!.detail ?? {};
       return [{ ...event, kind, data: { ...detail!.problem!, device: inShort(row), detail: rest } }];
+    }
+    if (kind === "answer") {
+      const order = detail!.order!;
+      const about = closest(descriptions, order.actionType, order.actionName, row.profile_id);
+      return [{ ...event, kind, data: orderOf(order, inShort(row), about) }];
     }
     return [{ ...event, kind, data: { ...shown(row), online: kind === "online", heardAt: detail!.heardAt! } }];
   });
@@ -220,7 +231,7 @@ export const listen = async (app: App, name: string, body: unknown, gone: AbortS
     const last = await lastPlace();
     while (after < last) {
       const upTo = last - after > FAR ? after + FAR : last;
-      const rows = await between(filter, kinds, after, upTo, limit);
+      const rows = await between(app, filter, kinds, after, upTo, limit);
       after = rows.length === limit ? BigInt(rows[limit - 1].place) : upTo;
       const events = await show(rows, filter.only);
       if (events.length || Date.now() > patience) return answer(events, after);

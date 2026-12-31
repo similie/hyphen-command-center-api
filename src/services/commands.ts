@@ -1,4 +1,5 @@
-import { In, IsNull } from "@similie/ellipsies";
+import { randomUUID } from "node:crypto";
+import { type DataSource, DataSourceRegistry, In, IsNull, Not } from "@similie/ellipsies";
 import {
   jQueue,
   JobValue,
@@ -13,6 +14,7 @@ import {
 } from "../models/types";
 import { MqttClientManager } from "../mqtt";
 import { reachDevices } from "./agents/rules";
+import { addAnswer } from "./events";
 import { withoutFirmwareKey } from "./firmware-key";
 import { ServiceRunner } from "./runner";
 
@@ -124,17 +126,19 @@ const tell = async (id: string) => {
   return command;
 };
 
-/** Changes a command only while it is in one of these states. */
+const database = (): DataSource => DataSourceRegistry.getInstance().dataSource;
+/** Ends a command, only while it is in one of these states. An app hears of it in any case, or it didn't happen. */
 const change = async (
-  { id }: Command,
+  { id, meta: { app } }: Command,
   from: DeviceConfigEnum[],
-  values: Partial<DeviceConfig>,
+  values: Partial<DeviceConfig> & { state: DeviceConfigEnum },
 ) => {
-  const { affected } = await DeviceConfig.update(
-    { id, state: In(from) },
-    values as object,
-  );
-  return affected ? tell(id) : null;
+  const changed = await database().transaction(async (db) => {
+    const { affected } = await db.update(DeviceConfig, { id, state: In(from) }, values as object);
+    if (affected && app) await addAnswer(db, await db.findOneByOrFail(DeviceConfig, { id }), app.id);
+    return !!affected;
+  });
+  return changed ? tell(id) : null;
 };
 /** What is over doesn't need its password any more. */
 const over = ({ meta }: Command) => (meta.secret ? { data: null } : {});
@@ -142,10 +146,14 @@ const over = ({ meta }: Command) => (meta.secret ? { data: null } : {});
 // ---------- sending
 const passed = (moment?: string) => !!moment && Date.parse(moment) <= Date.now();
 
+export const reachesBroker = () => {
+  const client = MqttClientManager.getClient();
+  return !!client && client.connected !== false;
+};
 const publish = async (command: Command) => {
   const client = MqttClientManager.getClient();
   // It would keep the order and send it later, whatever happens in between.
-  if (!client || client.connected === false) throw new Error("No connection to the broker");
+  if (!client || !reachesBroker()) throw new Error("No connection to the broker");
   const { actionType, identity, actionName, id, data } = command;
   // A device listens to one of these.
   for (const base of ServiceRunner.getSubscriptionsBase()) {
@@ -222,6 +230,19 @@ export const deviceSpoke = async (identity: string) => {
   }
 };
 
+/**
+ * Every minute. An app waits for what came of its order, also when the device
+ * stays silent. People see on the page that it is too late.
+ */
+export const endLateOrders = async () => {
+  const late = (await DeviceConfig.createQueryBuilder("c")
+    .where(`"c"."state" = :state AND "c"."meta" -> 'app' IS NOT NULL`, { state: WAITING })
+    .andWhere(`("c"."meta" ->> 'until')::timestamptz <= now()`)
+    .andWhere(`("c"."sent_count" = 0 OR ("c"."meta" ->> 'answerBy')::timestamptz <= now())`)
+    .getMany()) as Command[];
+  for (const command of late) await change(command, [WAITING], { state: EXPIRED, ...over(command) });
+};
+
 // ---------- giving one
 const isOnline = async ({ lastTouched, profile }: Device) => {
   if (!lastTouched) return false;
@@ -236,10 +257,13 @@ export type NewCommand = Pick<DeviceConfig, "identity" | "actionName"> &
     wait?: boolean;
     until?: Date;
     agent?: CommandMeta["agent"];
+    app?: CommandMeta["app"];
+    /** Made up by whoever gives it. When there is one with this id already, nothing happens. */
+    id?: string;
   };
 
 export const giveCommand = async (order: NewCommand): Promise<DeviceConfig> => {
-  const { identity, actionName, user, noNullify, wait, until, agent } = order;
+  const { identity, actionName, user, noNullify, wait, until, agent, app } = order;
   const actionType = order.actionType || DeviceConfigActionType.FUNCTION;
   const device = await Device.findOneBy({ identity });
   const description = await describe(actionType, actionName, device?.profile);
@@ -249,15 +273,14 @@ export const giveCommand = async (order: NewCommand): Promise<DeviceConfig> => {
     ...(description?.input.secret && { secret: true }),
     ...(until && { until: until.toISOString() }),
     ...(agent && { agent }),
+    ...(app && { app }),
   };
-  if (meta.repeat) {
-    // An older value must not come back after this one.
-    const same = { identity, actionName, actionType, state: WAITING };
-    for (const older of (await DeviceConfig.findBy(same)) as Command[]) {
-      await change(older, [WAITING], { state: CANCELED, ...over(older) });
-    }
-  }
-  const command = (await DeviceConfig.create({
+  const id = (order.id?.toLowerCase() ?? randomUUID()) as UUID;
+  const now = new Date();
+  const values = {
+    id,
+    createdAt: now,
+    updatedAt: now,
     identity,
     actionName,
     actionType,
@@ -270,9 +293,20 @@ export const giveCommand = async (order: NewCommand): Promise<DeviceConfig> => {
       ServiceRunner.getSubscriptionsBase()[0],
     ),
     meta,
-  }).save()) as Command;
-  if (!wait && device && (await isOnline(device))) await send(command);
-  return DeviceConfig.create(shown((await find(command.id))!) as DeviceConfig);
+  };
+  const { raw } = await DeviceConfig.createQueryBuilder().insert().values(values as object).orIgnore().returning("id").execute();
+  const command = (await find(id))!;
+  if (raw.length) {
+    if (meta.repeat) {
+      // An older value must not come back after this one.
+      const same = { identity, actionName, actionType, state: WAITING, id: Not(id) };
+      for (const older of (await DeviceConfig.findBy(same)) as Command[]) {
+        await change(older, [WAITING], { state: CANCELED, ...over(older) });
+      }
+    }
+    if (!wait && device && (await isOnline(device))) await send(command);
+  }
+  return DeviceConfig.create(shown((await find(id))!) as DeviceConfig);
 };
 
 /** It can only be stopped before it leaves. A later answer still counts. */
@@ -294,10 +328,11 @@ export const sameWaiting = async ({ identity, actionType, actionName, data }: Ne
       (!sentCount || meta.repeat || !passed(meta.answerBy)),
   );
 
-/** Cancels what agents gave and what can still go out. Of one connection, or of all. */
-export const keepBack = async (only: { agent?: string; person?: string } = {}) => {
+/** Cancels what agents gave and what can still go out. Of one connection, or of all. Or what one app gave. */
+export const keepBack = async (only: { agent?: string; person?: string; app?: string } = {}) => {
   const waiting = (await DeviceConfig.createQueryBuilder("c")
-    .where(`"c"."state" = :state AND "c"."meta" -> 'agent' IS NOT NULL`, { state: WAITING })
+    .where(`"c"."state" = :state`, { state: WAITING })
+    .andWhere(only.app ? `"c"."meta" -> 'app' ->> 'id' = :app` : `"c"."meta" -> 'agent' IS NOT NULL`, only)
     .andWhere(`("c"."sent_count" = 0 OR ("c"."meta" ->> 'repeat')::boolean)`)
     .andWhere(only.agent ? `"c"."meta" -> 'agent' ->> 'id' = :agent` : "true", only)
     .andWhere(only.person ? `"c"."user" = :person` : "true", only)

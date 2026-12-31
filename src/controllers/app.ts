@@ -14,10 +14,19 @@ import {
 } from "@similie/ellipsies";
 import { only } from "../services/apps/asked";
 import { endListener, listen, listeners } from "../services/apps/listen";
+import { give, order, takeBack } from "../services/apps/orders";
 import * as read from "../services/apps/read";
-import { type App, appIn, countCall } from "../services/apps/who";
+import { type App, appIn, type Counted, countCall } from "../services/apps/who";
+import { isId, refuse } from "../services/check";
+import { keepBack } from "../services/commands";
 
-const answer = async <T>(res: ExpressResponse, work: (app: App) => T | Promise<T>, what?: "listens"): Promise<T> => {
+/** When nobody waits for the answer any more. */
+const leaving = (res: ExpressResponse) => {
+  const gone = new AbortController();
+  res.once("close", () => gone.abort());
+  return gone.signal;
+};
+const answer = async <T>(res: ExpressResponse, work: (app: App) => T | Promise<T>, what?: Counted): Promise<T> => {
   const app = appIn(res.locals.user)!;
   res.setHeader("cache-control", "no-store");
   await countCall(app, res, what);
@@ -75,12 +84,39 @@ export class AppController {
   @HttpCode(200)
   @Post("/listeners/:name")
   public listen(@Param("name") name: string, @Body() body: unknown, @Res() res: ExpressResponse) {
-    const gone = new AbortController();
-    res.once("close", () => gone.abort());
-    return answer(res, (app) => listen(app, name, body, gone.signal), "listens");
+    const gone = leaving(res);
+    return answer(res, (app) => listen(app, name, body, gone), "listens");
   }
   @Delete("/listeners/:name")
   public endListener(@Param("name") name: string, @Res() res: ExpressResponse) {
     return answer(res, (app) => endListener(app, name));
+  }
+  /** Runs a function on a device, or asks it for a variable. */
+  @HttpCode(200)
+  @Post("/devices/:device/orders")
+  public give(@Param("device") device: string, @Body() body: unknown, @Res() res: ExpressResponse) {
+    const gone = leaving(res);
+    return answer(res, (app) => give(app, device, body, res, gone));
+  }
+  @Get("/orders/:id")
+  public order(@Param("id") id: string, @Req() { query }: ExpressRequest, @Res() res: ExpressResponse) {
+    const gone = leaving(res);
+    return answer(res, (app) => order(app, id, query, gone));
+  }
+  @Delete("/orders/:id")
+  public takeBack(@Param("id") id: string, @Res() res: ExpressResponse) {
+    return answer(res, (app) => takeBack(app, id));
+  }
+}
+
+/** What Command Center asks when an admin pauses an app, ends it or lets it do less. */
+@Service()
+@JsonController("apps")
+export class AppsController {
+  /** Those that can still go out. */
+  @Delete("/:id/orders")
+  public async keepBack(@Param("id") id: string) {
+    if (!isId(id)) refuse("There is no such app");
+    return { canceled: await keepBack({ app: id }) };
   }
 }

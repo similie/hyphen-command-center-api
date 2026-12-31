@@ -1,5 +1,5 @@
 export { AgentController, AgentsController } from "./agent";
-export { AppController } from "./app";
+export { AppController, AppsController } from "./app";
 export { default as IdentityCertificatesController } from "./certificate";
 export {
   DeviceController,

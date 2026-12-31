@@ -167,7 +167,7 @@ comes in through Command Center, with a session for one call that names the app 
 
 - An app with sites only hears of their devices. About any other it gets the same answer as about one that isn't there.
 - It never gets people, settings, keys or certificates.
-- Each app has 600 calls a minute, over all copies of the API, and as many again to listen.
+- Each app has 600 calls a minute, over all copies of the API, as many again to listen, and 60 orders to devices.
 - Programs of others count on these addresses and shapes, so they only ever get more. Anything else needs a `v2`
   beside it. The same shapes are in `src/types.ts` of the SDK.
 
@@ -180,6 +180,18 @@ for all copies of the API, and `event_listener` has how far each program is:
   has missed nothing before it. This is why messages are stored one after another (`src/services/events.ts`).
 - Once a minute, Hyphen looks which devices went silent or came back.
 - Events stay for 30 days. A listener that comes back later is told from when until when it missed something.
+
+An app can ask a device for a variable, and run functions when an admin allowed that, see `src/services/apps/orders.ts`.
+It gives an order with `POST /apps/v1/devices/{device}/orders`, sees what came of it with `GET /apps/v1/orders/{id}` and
+takes back one that still waits with `DELETE /apps/v1/orders/{id}`:
+
+- The program makes up the `id` of an order. When it asks again with the same one, the device doesn't get it twice.
+- Nothing is sent to a device that is offline, unless the order says how many minutes `later` it may still go out.
+- What isn't for agents isn't for apps either. A function that nobody described can be run by an app.
+- `meta.app` of an order says which app gave it. What came of it is an event `answer` for that app only, stored together
+  with the order.
+- `DELETE /apps/{id}/orders` cancels what still waits. Command Center asks for that when an admin pauses an app, ends it or
+  lets it do less.
 
 ## Work on it
 

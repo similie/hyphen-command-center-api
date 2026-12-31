@@ -1,5 +1,5 @@
 import { type EntityManager, In } from "@similie/ellipsies";
-import { DeviceProblem } from "../models";
+import { Device, type DeviceConfig, DeviceProblem } from "../models";
 import type { EventDetail, EventKind } from "../models/types";
 import { SILENT_FOR } from "../models/silent-for";
 import { FROM_DEVICES, query } from "./fleet";
@@ -76,6 +76,26 @@ export const addProblems = async (db: EntityManager, ids: string[]) => {
       return { kind: "problem", device, detail: { problem } };
     }),
   );
+};
+
+/** What came of an order that an app gave, for that app only. */
+export const addAnswer = async (db: EntityManager, order: DeviceConfig, app: string) => {
+  const device = await db.findOneBy(Device, { identity: order.identity });
+  if (!device) return;
+  const { id, actionType, actionName, data, value, state, sentCount, sentAt, meta, createdAt } = order as DeviceConfig & { createdAt: Date };
+  const kept = {
+    id: id as string,
+    actionType,
+    actionName,
+    data,
+    value: value ?? null,
+    state,
+    sentCount,
+    sentAt: sentAt?.toISOString() ?? null,
+    createdAt: createdAt.toISOString(),
+    meta,
+  };
+  await add(db, [{ kind: "answer", device: device.id as string, detail: { app, order: kept } }]);
 };
 
 /**

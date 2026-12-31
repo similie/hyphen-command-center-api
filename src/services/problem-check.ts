@@ -3,6 +3,7 @@ import { QueueManager, RedisCache } from "@similie/hyphen-command-server-types";
 import { SILENT_FOR } from "../models/silent-for";
 import type { ProblemDetail, ProblemKind, ProblemLimits } from "../models/types";
 import { MqttClientManager } from "../mqtt";
+import { endLateOrders } from "./commands";
 import { addTurns } from "./events";
 import { rulesOf } from "./problem-signs";
 import { type Changed, end, type Opening, remembered, saving, start, tell } from "./problems";
@@ -179,6 +180,7 @@ export const checkProblems = async () => {
     await sendEmails(db, connected);
     await addTurns(db, since);
   });
+  await endLateOrders();
 };
 
 const QUEUE = "device-problems-check";

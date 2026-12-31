@@ -32,8 +32,8 @@ describe("apps", { concurrency: 8 }, () => {
       assert.equal((await get("", {}, app(odd))).status, 403, JSON.stringify(odd));
     const as = app({ may: "run" });
     const mine = (await routes()).filter(({ path }) => path.includes("apps/v1"));
-    assert.equal(mine.length, 12);
-    assert.deepEqual(mine.filter(({ method }) => method !== "GET").map(({ method, path }) => `${method} ${path}`), ["POST apps/v1/listeners/:name", "DELETE apps/v1/listeners/:name"], "it changes nothing but its own listeners");
+    assert.equal(mine.length, 15);
+    assert.deepEqual(mine.filter(({ method }) => method !== "GET").map(({ method, path }) => `${method} ${path}`), ["POST apps/v1/listeners/:name", "DELETE apps/v1/listeners/:name", "POST apps/v1/devices/:device/orders", "DELETE apps/v1/orders/:id"], "it changes nothing but its own listeners and orders");
     for (const { method, path } of await routes()) {
       if (path.includes("apps/v1") || method === "HEAD") continue;
       const { status, text } = await call(method, path.replace(/^\/+/, "").replace(/:\w+/g, randomUUID()), { as, ...(method !== "GET" && { body: {} }) });

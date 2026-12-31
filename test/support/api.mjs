@@ -64,6 +64,8 @@ export const slowMemory = (ms) => control("/slow-memory", { ms });
 /** What happens every minute and every hour. */
 export const lookEverywhere = () => control("/look-everywhere", {});
 export const forgetOld = () => control("/forget-old", {});
+/** Whether Hyphen reaches the broker. */
+export const connected = (is) => control("/connected", { connected: is });
 /** So many seconds an agent waits for the answer of a device. Without them, as usual. */
 export const patience = (seconds) => control("/patience", { seconds });
 /** Another key for what the server encrypts, or none. It gives the one before. */

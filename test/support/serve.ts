@@ -196,6 +196,10 @@ createServer(async (req, res) => {
     if (url.pathname === "/slow-memory") return answer((slow = JSON.parse(body).ms));
     if (url.pathname === "/look-everywhere") return answer(await lookEverywhere());
     if (url.pathname === "/forget-old") return answer(await Promise.all([forgetOld(), forgetCalls(), forgetEvents(), forgetListeners()]));
+    if (url.pathname === "/connected") {
+      (MqttClientManager as any).client.connected = JSON.parse(body).connected;
+      return answer(null);
+    }
     if (url.pathname === "/patience") {
       const { seconds } = JSON.parse(body);
       if (seconds) process.env.AGENT_ANSWER_SECONDS = String(seconds);
