@@ -125,6 +125,16 @@ const TABLE = {
   "POST agents/stop": MANAGER,
   "GET agents/:id/calls": MANAGER,
   "DELETE agents/:id/orders": MANAGER,
+  // Only an app, see apps.test.mjs.
+  "GET apps/v1": NOBODY,
+  "GET apps/v1/sites": NOBODY,
+  "GET apps/v1/profiles": NOBODY,
+  "GET apps/v1/highlights": NOBODY,
+  "GET apps/v1/devices": NOBODY,
+  "GET apps/v1/devices/:device": NOBODY,
+  "GET apps/v1/devices/:device/readings": NOBODY,
+  "GET apps/v1/latest": NOBODY,
+  "GET apps/v1/problems": NOBODY,
 };
 
 // A request that gets past the role check and then does nothing much.

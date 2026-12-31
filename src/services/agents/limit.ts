@@ -22,19 +22,23 @@ export class TooMany extends HttpError {
   }
 }
 
-/** Every copy of this service counts together. An assistant that goes round in circles is stopped here. */
-const count = async ({ id }: Agent, what: string, most: number, can: string) => {
+/** Every copy of this service counts together. */
+export const tally = async (name: string) => {
   const now = Date.now();
-  const key = `agent-${what}:${id}:${Math.floor(now / MINUTE)}`;
+  const key = `${name}:${Math.floor(now / MINUTE)}`;
   const work = redis().multi();
   work.incr(key);
   work.expire(key, 2 * 60);
   const [found] = await soon(work.exec());
-  if (Number(found) <= most) return;
-  const seconds = Math.ceil((MINUTE - (now % MINUTE)) / 1000);
+  return { times: Number(found), seconds: Math.ceil((MINUTE - (now % MINUTE)) / 1000) };
+};
+/** An assistant that goes round in circles is stopped here. */
+const count = async ({ id }: Agent, what: string, most: number, can: string) => {
+  const { times, seconds } = await tally(`agent-${what}:${id}`);
+  if (times <= most) return;
   throw new TooMany(
     `This connection can ${can}${most === 1 ? "" : "s"} a minute. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`,
-    Number(found) > most + 1,
+    times > most + 1,
   );
 };
 export const countLook = (agent: Agent, most: number) => count(agent, "looks", most, `do ${most} look-up`);

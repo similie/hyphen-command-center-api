@@ -19,6 +19,7 @@ web app. To run the two together, start with the Docker Compose file over there.
 - **Forwarders:** send measurements on over HTTP or MQTT, for the whole fleet, a site, a sensor or one device
 - **Flows:** the next step after forwarders. A message goes through steps that rename, decode, compare, wait or ask, and on to one or more places. People draw them in Command Center. See [Flows](#flows)
 - **Agents:** assistants such as Claude look at the fleet, over the [Model Context Protocol](https://modelcontextprotocol.io). They find devices, values, payloads and orders. Once an admin allows it, they also read variables from devices and run functions
+- **Apps:** programs of your own read the fleet with a key, through the [SDK](https://github.com/similie/command-center-sdk) or plain HTTP
 - **Visits:** what somebody checked and changed next to a device, from the phone app
 
 ## How it fits together
@@ -31,6 +32,7 @@ flowchart TD
   API --> Build["Firmware builder, in Docker"]
   API --> Others["Your own systems, through forwarders and flows"]
   Agents["Agents, such as Claude"] --> CC
+  Apps["Your own programs, through the SDK"] --> CC
   API --- DB[("PostgreSQL and Redis")]
 ```
 
@@ -158,6 +160,16 @@ Labels are hints to the program of the agent. What holds here, whatever it does:
 - `POST /agents/stop` stops all agents and cancels what still waits. Every manager can do that, and only an
   admin lets them in again.
 - `GET /agents/{id}/calls` has what an agent did in the last 90 days, without the values it wanted to send.
+
+An app is a program that an admin gave a key, such as one that keeps the readings in its own database. It also
+comes in through Command Center, with a session for one call that names the app and no person. That session opens
+`/api/v2/apps/v1/` and nothing else, and nobody else gets in there. What it can ask is in `src/services/apps/read.ts`:
+
+- An app with sites only hears of their devices. About any other it gets the same answer as about one that isn't there.
+- It never gets people, settings, keys or certificates.
+- Each app has 600 calls a minute, over all copies of the API.
+- Programs of others count on these addresses and shapes, so they only ever get more. Anything else needs a `v2`
+  beside it. The same shapes are in `src/types.ts` of the SDK.
 
 ## Work on it
 

@@ -11,6 +11,7 @@ import type { UUID } from "@similie/hyphen-command-server-types";
 import {
   AgentController,
   AgentsController,
+  AppController,
   CommandDescriptionController,
   ConnectionController,
   DecoderController,
@@ -48,6 +49,7 @@ import {
 } from "../models";
 import { ParameterValueOwnerBy } from "../models/types";
 import { agentIn } from "../services/agents/who";
+import { appIn } from "../services/apps/who";
 import { withoutFirmwareKey, type FirmwareKey } from "../services/firmware-key";
 import { checkRequest } from "./requests";
 import { Role } from "./role";
@@ -56,9 +58,10 @@ import { Role } from "./role";
  * The lowest role that may use a route. `or` lets a lower role in when the
  * request passes a check. FIRMWARE_KEY is for a device, never for a person.
  * AGENT is for an assistant that a manager connected, and it opens nothing else.
+ * APP is the same for a program that an admin gave a key. It has no person.
  */
 type Check = (req: ExpressRequest) => Promise<boolean>;
-type Rule = Role | "FIRMWARE_KEY" | "AGENT" | { from: Role; or: [Role, Check] };
+type Rule = Role | "FIRMWARE_KEY" | "AGENT" | "APP" | { from: Role; or: [Role, Check] };
 
 const { VISITOR, MANAGER, USER_MANAGER, ADMIN } = Role;
 
@@ -247,6 +250,7 @@ const buildRules = () => {
   allow(AgentController, { answer: "AGENT" });
   // Everyone who can connect an agent can stop them all.
   allow(AgentsController, { ...give(MANAGER, "rules", "stop", "calls", "keepBack"), change: ADMIN });
+  allow(AppController, give("APP", "about", "sites", "profiles", "highlights", "devices", "device", "readings", "latest", "problems"));
   return rules;
 };
 
@@ -325,6 +329,7 @@ const mayUse = async (rule: Rule | undefined, req: ExpressRequest, res: ExpressR
       !!key && key.device === req.params.deviceId && key.build === req.params.buildId
     );
   }
+  if (rule === "APP") return !!appIn(res.locals.user);
   const role = roleOf(res);
   if (role === undefined) return false;
   if (rule === "AGENT") return role >= MANAGER && !!agentIn(res.locals.user);
@@ -371,7 +376,7 @@ export const applyAccessRules = () => {
       target,
       method,
       interceptor: ({ response }: { response: ExpressResponse }, content: unknown) =>
-        withoutSecrets(roleOf(response), content),
+        withoutSecrets(roleOf(response) ?? Role.BLOCKED, content),
     });
   }
 };

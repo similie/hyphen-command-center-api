@@ -1,4 +1,4 @@
-import { type DataSource, DataSourceRegistry, In, IsNull } from "@similie/ellipsies";
+import { In } from "@similie/ellipsies";
 import {
   CommandDescription,
   DeviceConfig,
@@ -9,11 +9,21 @@ import {
   Highlight,
   Sensor,
 } from "../../models";
-import { SILENT_FOR } from "../../models/silent-for";
 import { DeviceConfigEnum, type CommandInput, type CommandMeta } from "../../models/types";
 import { refuse } from "../check";
 import { closest } from "../commands";
 import { withoutFirmwareKey } from "../firmware-key";
+import {
+  COLUMNS,
+  type Found,
+  FROM_DEVICES,
+  isMaintenance,
+  lastMessages,
+  type Message,
+  MINE,
+  ONLINE,
+  query,
+} from "../fleet";
 import { meaningOf } from "../flows/meaning";
 import { NOT_READINGS, parse } from "../readings";
 import { forAgents, IN_WORDS } from "./functions";
@@ -22,15 +32,6 @@ import type { Agent } from "./who";
 
 /** What an assistant can look at. Every question is only about the sites of its connection. */
 
-const database = (): DataSource => DataSourceRegistry.getInstance().dataSource;
-const query = <T>(sql: string, values: unknown[]): Promise<T[]> => database().query(sql, values);
-
-const FROM_DEVICES = `FROM "device" "d"
-  LEFT JOIN "site" "s" ON "s"."id" = "d"."site"
-  LEFT JOIN "device_profile" "p" ON "p"."id" = "d"."profile"`;
-/** The sites of the connection are always the first value. */
-const MINE = `($1::uuid[] IS NULL OR "d"."site" = ANY($1))`;
-const ONLINE = `COALESCE("d"."last_touched" > now() - ${SILENT_FOR}, false)`;
 const IN_ORDER = `ORDER BY lower("d"."name"), "d"."identity"`;
 /** More than fits in one answer. */
 const MOST = 50;
@@ -62,24 +63,6 @@ const named = async (
 };
 const SITE = { table: "site", what: "site", where: `"id" = ANY($1)` };
 const PROFILE = { table: "device_profile", what: "profile" };
-
-type Found = {
-  id: string;
-  name: string;
-  identity: string;
-  notes: string | null;
-  lat: number | null;
-  lng: number | null;
-  heard: Date | null;
-  online: boolean;
-  profile_id: string | null;
-  profile: string | null;
-  site: string | null;
-  timezone: string | null;
-};
-const COLUMNS = `"d"."id", "d"."name", "d"."identity", "d"."notes", "d"."lat", "d"."lng",
-  "d"."last_touched" AS "heard", ${ONLINE} AS "online", "d"."profile" AS "profile_id",
-  "p"."name" AS "profile", "s"."name" AS "site", "s"."timezone"`;
 
 export const byNameOrIdentity = async (agent: Agent, text: string): Promise<Found> => {
   const found = await query<Found>(
@@ -262,24 +245,6 @@ export const getDevice = async (agent: Agent, { device: asked }: { device: strin
 };
 
 // ---------- values
-type Message = { device: string; topic: string; payload: Buffer; created_at: Date };
-/** Some devices send every value in a message of its own, so the last one alone can miss most. */
-const LAST = 10;
-/** The newest first, and nothing from longer than a day before it. */
-const lastMessages = (identities: string[]) =>
-  query<Message>(
-    `SELECT "last".* FROM unnest($1::varchar[]) AS "asked"("identity"),
-       LATERAL (SELECT "created_at" FROM "device_streams"
-                 WHERE "device" = "asked"."identity" AND "topic" NOT LIKE ALL($2)
-                 ORDER BY "created_at" DESC LIMIT 1) AS "newest",
-       LATERAL (SELECT "device", "topic", "payload", "created_at" FROM "device_streams"
-                 WHERE "device" = "asked"."identity" AND "topic" NOT LIKE ALL($2)
-                   AND "created_at" <= "newest"."created_at"
-                   AND "created_at" > "newest"."created_at" - interval '1 day'
-                 ORDER BY "created_at" DESC LIMIT ${LAST}) AS "last"
-      ORDER BY "created_at" DESC`,
-    [identities, NOT_READINGS],
-  );
 /** A minute of data is one message at the most for nearly every device. */
 const messagesSince = (identities: string[], minutes: number) =>
   query<Message>(
@@ -290,7 +255,6 @@ const messagesSince = (identities: string[], minutes: number) =>
                  ORDER BY "created_at" DESC LIMIT 1500) AS "last"`,
     [identities, NOT_READINGS, minutes],
   );
-const isMaintenance = (topic: string) => topic.includes("/Post/Maintain");
 
 type Asked = Filter & { highlight?: string; over_minutes?: number; start?: number };
 export const latestValues = async (agent: Agent, { highlight, over_minutes: over, start = 0, ...filter }: Asked) => {
