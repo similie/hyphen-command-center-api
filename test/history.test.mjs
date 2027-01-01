@@ -1,5 +1,5 @@
 // Looking back. What the API says is compared with a slow and simple count of the same messages.
-import { describe, test } from "node:test";
+import { before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { ROLE, call, countHours, createDevice, deviceMessage, forgetOld, make, sql, until } from "./support/api.mjs";
@@ -34,6 +34,8 @@ const stored = async (device, messages, topic = "Reading") => {
   // Another test can have counted this device already, when it had nothing yet, or is at it right now.
   await sql(`do $$ begin perform pg_advisory_xact_lock(1798443307); delete from reading_fill where device = '${device.id}'; end $$`);
 };
+// The devices of the other tests are waiting to be counted too, one after another.
+before(() => countHours());
 const counted = (device) =>
   until("the hours are counted", async () => {
     await countHours();
