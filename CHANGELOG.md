@@ -2,9 +2,9 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
-## 2.4.0 (unreleased)
+## 2.4.0 (2027-01-01)
 
-**Before you start it:** make a backup of the database and run `npm run migrate`. It adds three tables, `reading_hour`,
+Goes together with Command Center 2.4.0. **Before you start it:** make a backup of the database and run `npm run migrate`. It adds three tables, `reading_hour`,
 `reading_fill` and `public_page`, and the column `over_time` to `highlight`. Messages stay as they are.
 
 ### Features
