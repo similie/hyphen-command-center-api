@@ -177,6 +177,7 @@ There are two ways, and the profile of a device says which one it gets:
 - What a board gets beside it comes from the script of the profile: `-D CELLULAR_APN=\"{config.apn}\"` says that the setting `apn` is its APN. So a profile with an own build needs nothing more than its kind of board in `firmware`.
 - A device that still has its settings inside its firmware needs one more own build with HyphenOS 0.2.0 or later, over the air or over USB. That one puts them beside it. Before that, `POST /devices/ota` refuses the finished firmware for it.
 - `POST /devices/settings` sends a device another WiFi or APN without new firmware. It tries them for up to half an hour and goes back when it can't reach the server. Only when it says that it kept them, they also count for the next flash. Its server, certificate and SIM PIN can't change this way.
+- An APN that somebody sets next to the device with the phone app counts for the next flash too, once the visit has arrived and the device says in its heartbeat that it kept it.
 
 ## Who may use what
 

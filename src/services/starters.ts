@@ -183,7 +183,15 @@ const FUNCTIONS: Record<string, Described> = {
   setApn: {
     description: "The APN of the mobile network",
     input: { kind: "text" },
-    refusals: [["-1", "The APN is fixed when the firmware is built"]],
+    refusals: [
+      ["-1", "The APN is fixed when the firmware is built"],
+      ["-2", "This is not an APN"],
+      ["-3", "The device is still trying other settings or new firmware"],
+      ["-4", "The device hasn't saved its settings yet. Try again later"],
+      ["-5", "The device couldn't save it"],
+    ],
+    confirm:
+      "The device restarts and tries it. Leave it switched on. If it isn't online after 30 minutes, the old APN comes back.",
   },
   reboot: {
     description: "Restarts the device",
@@ -285,6 +293,18 @@ const VARIABLES: Record<string, Described> = {
 };
 
 /** All of them, or only some `later` ones. What an install has already stays as it is. */
+/** HyphenOS 0.2.0 can change its APN. What somebody wrote about it here themselves stays. */
+export const describeNewApn = async (db: QueryRunner) => {
+  const { refusals, confirm } = FUNCTIONS.setApn;
+  const asRows = (all: typeof refusals) =>
+    JSON.stringify((all ?? []).map(([answer, reason]) => ({ answer, reason })));
+  await db.query(
+    `UPDATE "command_description" SET "refusals" = $1, "confirm" = coalesce("confirm", $2), "updated_at" = now()
+     WHERE "profile" IS NULL AND "type" = 'Function' AND "name" = 'setApn' AND "refusals" = $3::jsonb`,
+    [asRows(refusals), confirm, asRows(refusals!.slice(0, 1))],
+  );
+};
+
 export const addStartingCommands = async (db: QueryRunner, later?: string[]) => {
   const there: { name: string }[] = later
     ? await db.query(`SELECT "name" FROM "command_description" WHERE "profile" IS NULL`)

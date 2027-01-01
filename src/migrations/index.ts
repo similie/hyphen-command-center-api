@@ -3,6 +3,7 @@ import {
   addStartingCommands,
   addStartingHighlights,
   addStartingLayers,
+  describeNewApn,
 } from "../services/starters";
 
 export const PROBLEMS_SINCE = "2026-12 device problems";
@@ -47,6 +48,9 @@ export const migrations: {
   { name: "2027-01 public pages" },
   {
     name: "2027-01 finished firmware",
-    run: (db) => addStartingCommands(db, ["changeSettings"]),
+    run: async (db) => {
+      await addStartingCommands(db, ["changeSettings"]);
+      await describeNewApn(db);
+    },
   },
 ];

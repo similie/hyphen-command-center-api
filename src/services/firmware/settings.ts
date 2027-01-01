@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { EnvCrypt, RedisCache } from "@similie/hyphen-command-server-types";
-import { Connection, Device, type DeviceConfig } from "../../models";
-import { DeviceConfigActionType } from "../../models/types";
+import { Connection, Device, DeviceBuildSetting, type DeviceConfig } from "../../models";
+import { DeviceConfigActionType, type VisitChange } from "../../models/types";
 import { canKeep, CANNOT_KEEP, keepSettings } from "../build-settings";
 import { typedBuildValues } from "../build-values";
 import { isObject, refuse } from "../check";
 import { giveCommand } from "../commands";
 import { createSignedPayload } from "../secret";
-import { checkKeepsItsOwn, profileOf } from "./board";
+import { aboutBoard, checkKeepsItsOwn, profileOf } from "./board";
 import { asBoardValue, settingsOverTheAir } from "./own-part";
 
 /**
@@ -108,4 +108,54 @@ export const settingsTried = async (device: Pick<Device, "identity" | "id">, sai
   if (waiting.device !== device.identity) return;
   if (how === "kept") await keepSettings(device.id, waiting.values, waiting.person);
   await RedisCache.del(keyOf(order));
+};
+
+// ---------- an APN that somebody set with the app
+type OnTheSpot = { key: string; value: string; person: Person; at: number };
+/** A device can be out of reach for a while after a visit. */
+const AFTER_A_VISIT = 30 * DAY;
+const spotOf = (identity: string) => `apn-on-the-spot:${identity}`;
+
+/**
+ * What a heartbeat says about the APN. Only when the device kept the one of the visit, it
+ * also counts for the next time somebody flashes it. One that the device went back from
+ * never does. On WiFi it keeps an APN without having tried it, as it does with an order.
+ */
+export const apnInUse = async (
+  device: Pick<Device, "identity" | "id">,
+  sys: Record<string, unknown> | null | undefined,
+) => {
+  if (typeof sys?.apn !== "string" || String(sys.set ?? "").endsWith(" trial")) return;
+  const waiting = await RedisCache.get<OnTheSpot>(spotOf(device.identity));
+  if (!waiting || waiting.value !== sys.apn) return;
+  const { key, value, person, at } = waiting;
+  const now = await DeviceBuildSetting.findOneBy({ device: device.id as DeviceBuildSetting["device"], key });
+  // Somebody may have set another one here since, for the next flash.
+  if (!now || now.updatedAt.getTime() <= at) await keepSettings(device.id, { [key]: value }, person);
+  await RedisCache.del(spotOf(device.identity));
+};
+
+/** After a visit that set an APN. The device may have said already that it works. */
+export const apnSetOnTheSpot = async (
+  device: Device,
+  { changes, endedAt }: { changes: VisitChange[]; endedAt: Date },
+  { uid, name }: Person,
+) => {
+  // Only the last one that the device took: 1 is its yes.
+  const value = changes
+    .flatMap((change) =>
+      change.kind === "call" && change.name === "setApn" && change.answer?.trim() === "1"
+        ? [change.value?.trim()]
+        : [],
+    )
+    .pop();
+  if (!value || !canKeep()) return;
+  const profile = await profileOf(device);
+  const [key] =
+    Object.entries(settingsOverTheAir(profile?.script ?? "")).find(([, board]) => board === "apn") ?? [];
+  // The profile has its APN as a fixed text, so a device can't have its own.
+  if (!key) return;
+  const waiting: OnTheSpot = { key, value, person: { uid, name }, at: endedAt.getTime() };
+  await RedisCache.set(spotOf(device.identity), waiting, AFTER_A_VISIT);
+  await apnInUse(device, await aboutBoard(device.identity));
 };

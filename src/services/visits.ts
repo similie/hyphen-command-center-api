@@ -21,6 +21,7 @@ import {
 import { checkOverrides, conflict, isId, refuse } from "./check";
 import { checkVisit } from "./check-visit";
 import { describe } from "./commands";
+import { apnSetOnTheSpot } from "./firmware/settings";
 import { pairingKey } from "./pairing-key";
 
 /** What the phone app needs next to a device, and what it brings back. */
@@ -114,7 +115,7 @@ export const recordVisit = async (
   const visit = checkVisit(body);
   const id = visit.id as UUID;
   const now = new Date();
-  await database().transaction(async (db) => {
+  const fresh = await database().transaction(async (db) => {
     const device = await db.findOneBy(Device, { id: visit.device as UUID });
     if (!device) throw new NotFoundError("This device was removed from Command Center");
     const { raw } = await db
@@ -138,7 +139,13 @@ export const recordVisit = async (
     const changes: VisitChange[] = [];
     for (const change of visit.changes) changes.push(await finish(db, device, change));
     await db.update(DeviceVisit, { id }, { changes });
+    return device;
   });
+  if (fresh) {
+    await apnSetOnTheSpot(fresh, visit, person).catch((error) =>
+      console.error("The APN of a visit was not kept:", error.message),
+    );
+  }
   const kept = await DeviceVisit.findOneBy({ id });
   if (!kept || kept.person !== person.uid) return conflict("Somebody else sent this visit");
   return shown(kept);

@@ -257,6 +257,81 @@ describe("a board", { concurrency: 1 }, () => {
   });
 });
 
+describe("an APN set with the app", { concurrency: 1 }, () => {
+  const MINUTE = 60_000;
+  const visit = async (device, calls, { minutesAgo = 5, id = randomUUID() } = {}) => {
+    const res = await call("POST", "visits/record", {
+      as: MANAGER,
+      body: {
+        id,
+        device: device.id,
+        startedAt: new Date(Date.now() - (minutesAgo + 10) * MINUTE).toISOString(),
+        endedAt: new Date(Date.now() - minutesAgo * MINUTE).toISOString(),
+        checks: { ready: false, status: {}, readings: [] },
+        changes: calls.map(([value, answer, name = "setApn"]) => ({ kind: "call", name, value, answer })),
+      },
+    });
+    assert.equal(res.status, 200, res.text);
+  };
+  const own = async (device) => (await call("GET", `buildsettings/device/${device.id}`, { as: MANAGER })).json.settings.map(({ key, value, by }) => [key, value, by]);
+  const keep = (device, values) => call("PUT", `buildsettings/device/${device.id}`, { as: MANAGER, body: { values } });
+
+  test("counts for the next flash once the device says that it uses it", async () => {
+    const device = await newBoard();
+    await visit(device, [["simbase ", "1"]]);
+    await beat(device.identity, { own: true, apn: "internet" });
+    await beat(device.identity, { own: true, apn: "simbase", set: "apn-1f2e trial" });
+    assert.deepEqual(await own(device), [], "not while it tries it");
+    await beat(device.identity, { own: true, apn: "simbase", set: "apn-1f2e kept" });
+    await until("it is kept", async () => (await own(device)).length === 1);
+    assert.deepEqual(await own(device), [["apn", "simbase", "Role 3"]]);
+
+    // Every heartbeat says it again, which must not undo what somebody sets here.
+    await keep(device, { apn: "newer" });
+    await beat(device.identity, { own: true, apn: "simbase", set: "apn-1f2e kept" });
+    assert.deepEqual((await own(device))[0].slice(0, 2), ["apn", "newer"]);
+  });
+
+  test("also when the visit arrives after the heartbeat, and only once", async () => {
+    const device = await newBoard();
+    await beat(device.identity, { own: true, apn: "simbase", set: "apn-9 kept" });
+    const id = randomUUID();
+    await visit(device, [["simbase", "1"]], { id });
+    assert.deepEqual((await own(device)).map(([, value]) => value), ["simbase"]);
+    await keep(device, { apn: null });
+    // A phone that missed the answer sends it again.
+    await visit(device, [["simbase", "1"]], { id });
+    assert.deepEqual(await own(device), []);
+  });
+
+  test("never when the device refused it, went back, or has another one", async () => {
+    const device = await newBoard();
+    await visit(device, [["typo", "1"], ["simbase", "-3"], ["simbase", "1", "setSimPin"]]);
+    await beat(device.identity, { own: true, apn: "simbase", set: "apn-2 kept" });
+    await beat(device.identity, { own: true, apn: "internet", set: "apn-3 back offline" });
+    await beat(device.identity, { own: true });
+    assert.deepEqual(await own(device), []);
+  });
+
+  test("gives way to what somebody set in Command Center after the visit", async () => {
+    const device = await newBoard();
+    await keep(device, { apn: "later" });
+    await visit(device, [["simbase", "1"]], { minutesAgo: 60 });
+    await beat(device.identity, { own: true, apn: "simbase" });
+    await beat(device.identity, { own: true, apn: "simbase" });
+    assert.deepEqual((await own(device)).map(([, value]) => value), ["later"]);
+  });
+
+  test("the same as in the profile goes back to the profile", async () => {
+    const device = await newBoard();
+    const { defConfigSchema } = (await call("GET", `deviceprofiles/${device.profile}`, { as: MANAGER })).json;
+    await keep(device, { apn: "simbase" });
+    await visit(device, [[defConfigSchema.apn, "1"]], { minutesAgo: -1 });
+    await beat(device.identity, { own: true, apn: defConfigSchema.apn });
+    await until("the profile counts again", async () => !(await own(device)).length);
+  });
+});
+
 describe("other settings over the air", { concurrency: 1 }, () => {
   const change = (device, values, as = MANAGER) => call("POST", "devices/settings", { as, body: { deviceId: device.identity, values } });
   const kept = async (device) => (await call("GET", `buildsettings/device/${device.id}`, { as: MANAGER })).json.settings.map(({ key, value, secret, by }) => [key, secret ? "secret" : value, by]);

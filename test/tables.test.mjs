@@ -137,6 +137,22 @@ test("finished firmware needs one table, one column and the words for one comman
   assert.deepEqual(await layout(db), whole);
   assert.deepEqual(await words(), before.filter((line) => !line.startsWith("forgetPhones")), "only the new one comes");
 
+  // The app has to know the new answers about an APN, unless somebody wrote their own.
+  const apn = async () => (await db.query("select refusals, confirm from command_description where name = 'setApn'"))[0];
+  const described = await apn();
+  assert.deepEqual(described.refusals.map(({ answer }) => answer), ["-1", "-2", "-3", "-4", "-5"]);
+  const once = (refusals, confirm) => db.query("update command_description set refusals = $1, confirm = $2 where name = 'setApn'", [JSON.stringify(refusals), confirm]);
+  for (const [refusals, confirm, after] of [
+    [described.refusals.slice(0, 1), null, described],
+    [described.refusals.slice(0, 1), "Ours", { ...described, confirm: "Ours" }],
+    [[{ answer: "-1", reason: "Ours" }], null, { refusals: [{ answer: "-1", reason: "Ours" }], confirm: null }],
+  ]) {
+    await once(refusals, confirm);
+    await db.query("delete from schema_migration where name = '2027-01 finished firmware'");
+    assert.equal((await update(name)).code, 0);
+    assert.deepEqual(await apn(), after);
+  }
+
   await db.query("update command_description set description = 'ours' where name = 'changeSettings'");
   await db.query("delete from schema_migration where name = '2027-01 finished firmware'");
   assert.equal((await update(name)).code, 0);
