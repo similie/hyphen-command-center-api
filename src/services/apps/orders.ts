@@ -41,6 +41,7 @@ export type Order = {
   state: OrderState;
   /** What the device answered. */
   answer: string | null;
+  /** Of a variable. What a function answers says how it went. */
   unit: string | null;
   /** Why the device refused it, as somebody described it. */
   reason: string | null;
@@ -77,7 +78,7 @@ export const orderOf = (order: KeptOrder, device: InShort, about?: CommandDescri
     value: secret ? null : (data ?? ""),
     state,
     answer: secret ? null : value,
-    unit: (value !== null && about?.input.unit) || null,
+    unit: (actionType === VARIABLE && value !== null && about?.input.unit) || null,
     reason: meta.reason ?? null,
     givenAt: createdAt,
     sentAt,

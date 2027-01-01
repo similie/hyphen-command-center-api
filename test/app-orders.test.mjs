@@ -81,7 +81,7 @@ describe("orders of apps", { concurrency: 8 }, () => {
     const [order] = await Promise.all([gives({ identity: encodeURIComponent(device.name) }, { function: name, value: "40", wait: 20 }, as), answers(device, 40)]);
     const inShort = { id: device.id, identity: device.identity, name: device.name, site: site.id };
     const { id: key, givenAt, sentAt, ...rest } = order;
-    assert.deepEqual(rest, { device: inShort, kind: "function", name, value: "40", state: "answered", answer: "40", unit: "%", reason: null, until: null });
+    assert.deepEqual(rest, { device: inShort, kind: "function", name, value: "40", state: "answered", answer: "40", unit: null, reason: null, until: null });
     assert.ok(Date.parse(sentAt) >= Date.parse(givenAt) && Date.now() - Date.parse(givenAt) < 5000);
     const [out] = await sent(device);
     assert.deepEqual([out.topic, out.message], [`Hy/Post/Function/${device.identity}/${name}/${key}`, "40"]);

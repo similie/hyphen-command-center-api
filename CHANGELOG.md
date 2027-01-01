@@ -11,7 +11,7 @@ Goes together with Command Center 2.3.0. **Before you start it:** make a backup 
 
 * Programs of your own, called apps, read sites, devices, readings and problems with a key. An app can be limited to some sites, and it never gets people, settings or keys
 * An app can listen to what happens: readings, heartbeats, devices that go silent or come back, and problems. When it was away it first gets what it missed, up to 30 days back
-* An app can ask a device for a variable, and run functions when an admin allowed that. The same order never goes out twice, and a device that is offline gets it later only when the program says so
+* An app can ask a device for a variable, and run functions when an admin allowed that. When a connection breaks, the program can ask again without giving the order twice. A device that is offline gets it later only when the program says so
 * The record of an order says which app gave it
 
 ### Changes

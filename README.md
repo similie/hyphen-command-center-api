@@ -185,8 +185,9 @@ An app can ask a device for a variable, and run functions when an admin allowed 
 It gives an order with `POST /apps/v1/devices/{device}/orders`, sees what came of it with `GET /apps/v1/orders/{id}` and
 takes back one that still waits with `DELETE /apps/v1/orders/{id}`:
 
-- The program makes up the `id` of an order. When it asks again with the same one, the device doesn't get it twice.
+- The program makes up the `id` of an order. When it asks again with the same one, that is still one order.
 - Nothing is sent to a device that is offline, unless the order says how many minutes `later` it may still go out.
+  Within that time, a function that is described as safe to repeat also goes out again when no answer came.
 - What isn't for agents isn't for apps either. A function that nobody described can be run by an app.
 - `meta.app` of an order says which app gave it. What came of it is an event `answer` for that app only, stored together
   with the order.
