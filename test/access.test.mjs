@@ -60,6 +60,7 @@ const TABLE = {
     "GET /artifacts/:deviceId/:buildId": MANAGER,
     "POST /local-flash": MANAGER,
     "POST /settings": MANAGER,
+    "GET /settings/:deviceId": MANAGER,
   }),
   ...generated("firmware", NOBODY, NOBODY, {
     "GET /versions": MANAGER,

@@ -305,6 +305,15 @@ describe("other settings over the air", { concurrency: 1 }, () => {
     assert.deepEqual(await kept(device), []);
   });
 
+  test("people see which ones can change", async () => {
+    const device = await newBoard();
+    const ask = (identity, as = MANAGER) => call("GET", `devices/settings/${identity}`, { as });
+    assert.deepEqual((await ask(device.identity)).json, { apn: "apn", connection_type: "connection", wifi_ssid: "wifi_ssid", wifi_pass: "wifi_pass", own_wifi: "ap" });
+    assert.equal((await ask(device.identity, VISITOR)).status, 403);
+    refused(await ask("nobody"), /no such device/);
+    assert.deepEqual((await ask((await createDevice()).identity)).json, {}, "without a profile");
+  });
+
   test("can go back to what the profile says", async () => {
     const device = await newBoard();
     await call("PUT", `buildsettings/device/${device.id}`, { as: MANAGER, body: { values: { wifi_ssid: "Old", apn: "mine" } } });

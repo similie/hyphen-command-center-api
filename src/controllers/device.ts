@@ -43,7 +43,7 @@ import { historyOf, type History } from "src/services/history/look";
 import { CheckedController } from "./checked";
 import { PlatformIOBuilder } from "src/services";
 import { DeviceContentItems } from "../models/types";
-import { tryNewSettings } from "src/services/firmware/settings";
+import { settingsToTry, tryNewSettings } from "src/services/firmware/settings";
 
 /** The fixed words in the addresses that devices and this service use. */
 const ADDRESS_WORDS =
@@ -241,6 +241,12 @@ export class DeviceController extends EllipsiesController<Device> {
     @Req() req: ExpressRequest,
   ): Promise<DeviceConfig> {
     return await Device.generateDeviceOTAConfig(body, req.user);
+  }
+
+  /** The settings that can change that way, by their name in the profile. */
+  @Get("/settings/:deviceId")
+  public async settingsToTry(@Param("deviceId") deviceId: string): Promise<Record<string, string>> {
+    return settingsToTry(deviceId);
   }
 
   /** Such as the WiFi of its site, without new firmware. The device goes back when they don't work. */

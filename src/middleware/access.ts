@@ -172,6 +172,7 @@ const buildRules = () => {
     syncSensorWithDevice: MANAGER,
     removeSensorFromDevice: MANAGER,
     createOtaUpdate: MANAGER,
+    settingsToTry: MANAGER,
     changeSettings: MANAGER,
     getDevicesForOtaUpdate: "FIRMWARE_KEY",
     getArtifact: MANAGER,

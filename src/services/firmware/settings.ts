@@ -44,13 +44,23 @@ const problemOf = (name: string, value: string | undefined) => {
 const plain = (value: unknown) =>
   typeof value === "string" ? value.replace(/\\([ '])/g, "$1") : value;
 
+const find = async (identity: unknown) => {
+  const device = typeof identity === "string" && identity ? await Device.findOneBy({ identity }) : null;
+  return device ?? refuse("There is no such device");
+};
+
+/** Which settings of its profile a device can try, and what each of them is for the board. */
+export const settingsToTry = async (identity: unknown): Promise<Record<string, string>> => {
+  const profile = await profileOf(await find(identity));
+  return settingsOverTheAir(profile?.script ?? "");
+};
+
 /** `values` are settings of the profile. Nothing goes back to what the profile says. */
 export const tryNewSettings = async (
   { deviceId, values }: { deviceId?: unknown; values?: unknown },
   person: Person,
 ): Promise<DeviceConfig> => {
-  const device = typeof deviceId === "string" && deviceId ? await Device.findOneBy({ identity: deviceId }) : null;
-  if (!device) return refuse("There is no such device");
+  const device = await find(deviceId);
   if (!isObject(values) || !Object.keys(values).length) return refuse("Say which settings to change");
   if (!canKeep()) return refuse(CANNOT_KEEP);
   const profile = await profileOf(device);
