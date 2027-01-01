@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## 2.4.0 (unreleased)
+
+**Before you start it:** make a backup of the database and run `npm run migrate`. It adds two tables, `reading_hour`
+and `reading_fill`, and the column `over_time` to `highlight`. Messages stay as they are.
+
+### Features
+
+* A device shows a reading over a day, a week, a month or a year, and everything before, in the time zone of its site: `GET /devices/history`
+* A highlight says what it is over a longer time: an average with the lowest and the highest, or a total. Highlights that were bars become a total
+* The readings of every hour are counted as they come in. What was there before is counted in the background after the update, one device at a time. Readings marked as maintenance and values that mean "no reading" don't count
+
+### Changes
+
+* A reading that arrives late counts when it was measured, and only once when a device sends it again. One that says it is from the future counts when it arrived, or not at all when it is marked as late
+
+### Fixes
+
+* The answer of a function is shown without the unit of its input
+
 ## 2.3.0 (2027-01-01)
 
 Goes together with Command Center 2.3.0. **Before you start it:** make a backup of the database and run

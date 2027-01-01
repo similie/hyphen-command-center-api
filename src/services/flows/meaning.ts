@@ -28,7 +28,7 @@ const collect = (value: unknown, path: string, into: Map<string, unknown>) => {
   } else if (path && !into.has(path)) into.set(path, value);
 };
 /** Readings go by their own name when they are in "payload", "payload-1" and so on. */
-const valuesIn = (content: unknown) => {
+export const valuesIn = (content: unknown) => {
   const values = new Map<string, unknown>();
   if (!isObject(content)) return values;
   const groups = Object.keys(content).filter(
@@ -39,15 +39,16 @@ const valuesIn = (content: unknown) => {
   return values;
 };
 
+export const asNumber = (raw: unknown) =>
+  typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
 const readNumber = (raw: unknown, { noReading = [] }: HighlightSource) => {
-  const value =
-    typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
+  const value = asNumber(raw);
   const silent = noReading.some((none) => (typeof none === "number" ? none === value : none === raw));
   return silent || !Number.isFinite(value) ? null : value;
 };
 
 /** "vwc_1" for "soil_moisture:1", "dist_0" for a sensor that only has a pin. */
-const namesFor = (key: string, sensorKey: string, siblings: string[]) => {
+export const namesFor = (key: string, sensorKey: string, siblings: string[]) => {
   const number = sensorKey.split(":")[1];
   const zeroIsTaken = siblings.some((other) => other !== sensorKey && other.split(":")[1] === "0");
   return [...(number ? [`${key}_${number}`] : []), ...(zeroIsTaken ? [] : [`${key}_0`]), key];

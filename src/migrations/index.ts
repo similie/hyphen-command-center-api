@@ -37,4 +37,11 @@ export const migrations: {
   { name: "2026-12 agents" },
   { name: "2026-12 settings of a device for flashing" },
   { name: "2026-12 events" },
+  {
+    name: "2027-01 hours of readings",
+    run: async (db) => {
+      // A bar is how much there was since the one before.
+      await db.query(`UPDATE "highlight" SET "over_time" = 'total' WHERE "show" = 'bar'`);
+    },
+  },
 ];

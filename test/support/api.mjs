@@ -63,6 +63,7 @@ export const checkTemplate = (template) => control("/check-template", template);
 export const slowMemory = (ms) => control("/slow-memory", { ms });
 /** What happens every minute and every hour. */
 export const lookEverywhere = () => control("/look-everywhere", {});
+export const countHours = () => control("/count-hours", {});
 export const forgetOld = () => control("/forget-old", {});
 /** Whether Hyphen reaches the broker. */
 export const connected = (is) => control("/connected", { connected: is });

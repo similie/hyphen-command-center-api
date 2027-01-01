@@ -39,6 +39,7 @@ import {
   type Measured,
   type Replay,
 } from "src/services/replay";
+import { historyOf, type History } from "src/services/history/look";
 import { CheckedController } from "./checked";
 import { PlatformIOBuilder } from "src/services";
 import { DeviceContentItems } from "../models/types";
@@ -196,6 +197,12 @@ export class DeviceController extends EllipsiesController<Device> {
   @Get("/readings")
   public async readings(@Req() req: ExpressRequest): Promise<DayOfReadings> {
     return dayOfReadings(req.query);
+  }
+
+  /** One reading of a device over a day, a week, a month or a year. */
+  @Get("/history")
+  public async history(@Req() req: ExpressRequest): Promise<History> {
+    return historyOf(req.query);
   }
 
   /** How long every device was silent, at each half hour of the last day. */

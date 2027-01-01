@@ -13,6 +13,7 @@ web app. To run the two together, start with the Docker Compose file over there.
 - **Devices:** registers them, gives each its own certificate, and keeps what they send
 - **Commands:** asks a device for a value or gives it an order, and keeps the outcome: answered, refused or no answer
 - **Sites, sensors and highlights:** where devices are, what is connected to which pin, and which values matter. You decide what a value means; nothing is tied to one make of device
+- **History:** what a device measured over a day, a week, a month or a year. Every message stays, and the readings of each hour are counted beside it, so a year of one reading a minute is there at once
 - **Problems:** a device that is silent, low on battery or losing its signal, from when it starts until it ends. Hyphen looks at the health of devices, not at what they measure
 - **Firmware:** builds it from your repository in a container of its own, for an update over the air or over USB.
   A device can have settings of its own, such as the WiFi of its site
@@ -58,6 +59,16 @@ to six digits stay exactly as they were.
 | `Hy/Config/…` | The time, sensors and firmware updates |
 
 `Hy` is the start `MQTT_SUBSCRIPTIONS` names.
+
+### Looking back
+
+`GET /devices/history?device=…&reading=…&range=month&on=2026-12-01` gives one reading over a `day`, `week`, `month` or
+`year`. Without `on` it is the latest: the last 24 hours, 7 days, 30 days or 12 months. `reading` is the id of a highlight, the key of
+a sensor or `*`, and the name of the value, with a space between them.
+
+Days start at midnight where the device is: in the time zone of its site, or else in the one the device was set to. That
+also holds for zones with half an hour or a quarter, and for days on which the clock changes. A reading counts when
+it was measured. Hours are kept as they were sent, so a highlight with another scale or unit needs no new count.
 
 ### Flows
 

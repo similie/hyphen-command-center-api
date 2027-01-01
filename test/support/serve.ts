@@ -23,6 +23,8 @@ import { runFlow } from "src/services/flows/run";
 import { addService, checkService } from "src/services/flows/services";
 import { readTemplate } from "src/services/flows/templates";
 import { startFlows } from "src/services/flows/work";
+import { countHours } from "src/services/history/hours";
+import { startHistory } from "src/services/history/work";
 import { checkProblems, startProblemCheck } from "src/services/problem-check";
 
 const calls: { what: string; detail: unknown }[] = [];
@@ -215,6 +217,8 @@ createServer(async (req, res) => {
     }
     if (url.pathname === "/check-problems") return answer(await checkProblems());
     if (url.pathname === "/start-problem-check") return answer(await startProblemCheck());
+    if (url.pathname === "/count-hours") return answer(await countHours());
+    if (url.pathname === "/start-history") return answer(await startHistory());
     res.writeHead(404).end();
   } catch (e: any) {
     res.writeHead(500).end(e.message);

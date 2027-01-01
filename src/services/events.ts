@@ -173,7 +173,9 @@ export const forgetEvents = async () => {
     const [{ last, until, count }] = await query<{ last: string | null; until: Date; count: number }>(
       `SELECT max("place") AS "last", max("created_at") AS "until", count(*)::int AS "count"
          FROM (SELECT "place", "created_at" FROM "event" WHERE "place" > $1 ORDER BY "place" LIMIT ${AT_ONCE}) "old"
-        WHERE "created_at" < now() - make_interval(days => ${DAYS_KEPT})`,
+        WHERE "created_at" < now() - make_interval(days => ${DAYS_KEPT})
+          -- Hyphen listens too, to count the hours.
+          AND "place" <= COALESCE((SELECT "place" FROM "reading_fill" WHERE "device" IS NULL), "place")`,
       [from],
     );
     if (!last) return;

@@ -46,6 +46,7 @@ const TABLE = {
     "GET /sensor/:id": VISITOR,
     "GET /latest": VISITOR,
     "GET /readings": VISITOR,
+    "GET /history": VISITOR,
     "GET /heard": VISITOR,
     "GET /measured": VISITOR,
     "PUT /sensor-setting": MANAGER,

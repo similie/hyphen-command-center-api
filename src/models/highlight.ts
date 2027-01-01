@@ -1,5 +1,5 @@
 import { Column, EllipsiesBaseModelUUID, Entity } from "@similie/ellipsies";
-import type { HighlightDisplay, HighlightSource } from "./types";
+import type { HighlightDisplay, HighlightSource, OverTime } from "./types";
 
 /**
  * Something a fleet measures, such as "Temperature", and where it comes from.
@@ -19,6 +19,10 @@ export default class Highlight extends EllipsiesBaseModelUUID {
 
   @Column("varchar", { name: "show", default: "line" })
   public show: HighlightDisplay;
+
+  /** What to make of it for a longer time: how high it was, or how much came together. */
+  @Column("varchar", { name: "over_time", default: "average" })
+  public overTime: OverTime;
 
   /** The first highlight a device has is its main reading. */
   @Column("integer", { name: "position", default: 0 })

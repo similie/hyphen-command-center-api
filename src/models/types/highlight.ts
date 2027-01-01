@@ -1,6 +1,10 @@
 export const HIGHLIGHT_DISPLAYS = ["line", "bar", "number"] as const;
 export type HighlightDisplay = (typeof HIGHLIGHT_DISPLAYS)[number];
 
+/** Temperature has an average, a lowest and a highest. Rain is added up. */
+export const OVER_TIME = ["average", "total"] as const;
+export type OverTime = (typeof OVER_TIME)[number];
+
 /** Where a highlight comes from: one device profile or one sensor. */
 export type HighlightSource = {
   profile?: string;

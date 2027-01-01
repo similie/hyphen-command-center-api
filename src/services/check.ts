@@ -15,6 +15,7 @@ import {
   DeviceConfigActionType,
   FOR_AGENTS,
   INPUT_KINDS,
+  OVER_TIME,
   ParameterValueOwnerBy,
   type CommandInput,
   type HighlightSource,
@@ -225,6 +226,10 @@ export const checkHighlight = async (values: Partial<Highlight>, ids?: string[])
   if ("show" in values && !HIGHLIGHT_DISPLAYS.includes(values.show!)) {
     refuse("Show it as a line, a bar or a number");
   }
+  if ("overTime" in values && !OVER_TIME.includes(values.overTime!)) {
+    refuse("Over a longer time it is an average or a total");
+  }
+  if (!ids && tidy.overTime === undefined) tidy.overTime = tidy.show === "bar" ? "total" : "average";
   if ("onMap" in values && typeof values.onMap !== "boolean") {
     refuse("It is offered on the map or it isn't");
   }
