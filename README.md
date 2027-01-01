@@ -70,6 +70,23 @@ Days start at midnight where the device is: in the time zone of its site, or els
 also holds for zones with half an hour or a quarter, and for days on which the clock changes. A reading counts when
 it was measured. Hours are kept as they were sent, so a highlight with another scale or unit needs no new count.
 
+### Public pages
+
+A device can have a page for people without an account. It is closed until an admin opens it.
+
+| Request | What it does | Who |
+|---|---|---|
+| `GET /publicpages/device/:device` | How the page is set up | Managers |
+| `PUT /publicpages/device/:device` | Saves `open`, `title`, `about` and `readings`, a list of `{ id, name }` in the order of the page | Admins |
+| `POST /publicpages/device/:device/link` | Makes a new link. The one before opens nothing any more | Admins |
+| `GET /publicpages/shown` | The title, the text and the last values | The page |
+| `GET /publicpages/history?reading=…&range=…&on=…` | One value over a day, a week, a month or a year | The page |
+
+The last two need a session with `{ "page": "<the end of the link>" }` in it, which Command Center makes for every
+question. That session opens one page and nothing else. The answers have no id, identity, place or note of the
+device, and no id of a highlight or a sensor. They do have the time zone of the place. The last values are kept for 15
+seconds and history for a minute, so many visitors are no more work than one. Closing a page works at once.
+
 ### Flows
 
 A flow is a drawing: steps, and the wires between them. The draft can change at any time, and only a published

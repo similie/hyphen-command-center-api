@@ -4,14 +4,15 @@ All notable changes to this project will be documented in this file. See [standa
 
 ## 2.4.0 (unreleased)
 
-**Before you start it:** make a backup of the database and run `npm run migrate`. It adds two tables, `reading_hour`
-and `reading_fill`, and the column `over_time` to `highlight`. Messages stay as they are.
+**Before you start it:** make a backup of the database and run `npm run migrate`. It adds three tables, `reading_hour`,
+`reading_fill` and `public_page`, and the column `over_time` to `highlight`. Messages stay as they are.
 
 ### Features
 
 * A device shows a reading over a day, a week, a month or a year, and everything before, in the time zone of its site: `GET /devices/history`
 * A highlight says what it is over a longer time: an average with the lowest and the highest, or a total. Highlights that were bars become a total
 * The readings of every hour are counted as they come in. What was there before is counted in the background after the update, one device at a time. Readings marked as maintenance and values that mean "no reading" don't count
+* A device can have a page for people without an account. Admins set it up with `PUT /publicpages/device/:device`, and Command Center reads it with a session that opens one page and nothing else. It is closed for every device until then
 
 ### Changes
 
