@@ -3,7 +3,7 @@ import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Queue } from "bullmq";
-import { ROLE, call, createDevice, deviceMessage, forgetOld, make, onlineDevice, reading, sql, stack, until } from "./support/api.mjs";
+import { ROLE, call, countHours, createDevice, deviceMessage, forgetOld, make, onlineDevice, reading, sql, stack, until } from "./support/api.mjs";
 import { app, get, read } from "./support/apps.mjs";
 import { secondCopy } from "./support/second.mjs";
 
@@ -39,6 +39,13 @@ const listening = async (as, filter, name = named("l").replace(" ", "-")) => {
   assert.deepEqual(await one.events(), [], "a new one starts from now on");
   return { ...one, name };
 };
+/** Hyphen keeps an event until its hour is counted, and another test may have begun with that. */
+const forget = (device) =>
+  until("its events are counted and gone", async () => {
+    await countHours();
+    await forgetOld();
+    return !(await sql("select 1 from event where device = $1 and kind = 'reading' and created_at < now() - interval '30 days'", [device.id])).length;
+  });
 const check = async () => {
   const res = await fetch(`${stack.control}/check-problems`, { method: "POST" });
   assert.equal(res.status, 200, await res.text());
@@ -213,7 +220,7 @@ test("a device that goes silent, and one that comes back", async () => {
   await turns();
   await sql(`update event set created_at = created_at - interval '31 days' where device = $1`, [usual.id]);
   await passed(usual, 31 * 24 * 60);
-  await forgetOld();
+  await forget(usual);
   assert.deepEqual((await sql("select kind from event where device = $1", [usual.id])).map(({ kind }) => kind), ["offline"]);
   await check();
   await turns();
@@ -246,7 +253,7 @@ test("after more than 30 days it is told what it missed", async () => {
   for (const n of [1, 2, 3]) await reading(device.identity, { n });
   await sql(`update event set created_at = created_at - interval '31 days' where device = $1 and place < (select max(place) from event where device = $1)`, [device.id]);
   const old = await sql(`select created_at from event where device = $1 and created_at < now() - interval '30 days' order by place`, [device.id]);
-  await forgetOld();
+  await forget(device);
   await forgetOld();
   assert.equal((await sql("select 1 from event where device = $1", [device.id])).length, 1);
   assert.equal((await sql("select 1 from device_streams where device = $1", [device.identity])).length, 4, "the messages stay");
