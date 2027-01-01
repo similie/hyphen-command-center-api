@@ -24,3 +24,4 @@ export { Flow, FlowVersion, FlowRun, FlowDelivery } from "./flow";
 export { Event, EventListener } from "./event";
 export { default as PublicPage } from "./public-page";
 export { ReadingFill, ReadingHour } from "./reading-hour";
+export { default as Firmware } from "./firmware";

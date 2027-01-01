@@ -256,6 +256,8 @@ export type NewCommand = Pick<DeviceConfig, "identity" | "actionName"> &
     /** For the next message, even when the device is online now. */
     wait?: boolean;
     until?: Date;
+    /** Nobody but the device sees it, whatever its description says. */
+    secret?: boolean;
     agent?: CommandMeta["agent"];
     app?: CommandMeta["app"];
     /** Made up by whoever gives it. When there is one with this id already, nothing happens. */
@@ -270,7 +272,7 @@ export const giveCommand = async (order: NewCommand): Promise<DeviceConfig> => {
   const meta: CommandMeta = {
     // Reading something twice does no harm.
     repeat: description?.repeat || actionType === DeviceConfigActionType.VARIABLE,
-    ...(description?.input.secret && { secret: true }),
+    ...((order.secret || description?.input.secret) && { secret: true }),
     ...(until && { until: until.toISOString() }),
     ...(agent && { agent }),
     ...(app && { app }),

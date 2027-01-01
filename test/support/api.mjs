@@ -64,6 +64,8 @@ export const slowMemory = (ms) => control("/slow-memory", { ms });
 /** What happens every minute and every hour. */
 export const lookEverywhere = () => control("/look-everywhere", {});
 export const countHours = () => control("/count-hours", {});
+/** What happens once a day. */
+export const lookForFirmware = () => control("/look-for-firmware", {});
 export const forgetOld = () => control("/forget-old", {});
 /** Whether Hyphen reaches the broker. */
 export const connected = (is) => control("/connected", { connected: is });

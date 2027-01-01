@@ -107,9 +107,12 @@ export const checkProfile = (values: Partial<DeviceProfile>) => {
   if (values.sensorLimit !== undefined && values.sensorLimit !== null) {
     count(values.sensorLimit, "The most sensors on a device");
   }
-  if (values.problems !== undefined) return { ...values, problems: checkLimits(values.problems) };
-  return values;
+  const firmware = values.firmware === undefined ? {} : { firmware: values.firmware || null };
+  if (firmware.firmware && !isBoard(firmware.firmware)) refuse("This can't be a kind of board");
+  const problems = values.problems === undefined ? {} : { problems: checkLimits(values.problems) };
+  return { ...values, ...firmware, ...problems };
 };
+const isBoard = (value: unknown) => typeof value === "string" && /^[\w.+-]{1,31}$/.test(value);
 
 const LIMITS: Record<ProblemKind, string[]> = {
   offline: ["on"],

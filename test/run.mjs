@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { door } from "./support/door.mjs";
+import { makeKey } from "./support/firmware.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 if (existsSync(join(root, ".env"))) {
@@ -79,7 +80,8 @@ try {
   });
 
   const redis = await door(redisPort);
-  const [port, control] = [await freePort(), await freePort()];
+  const [port, control, releases] = [await freePort(), await freePort(), await freePort()];
+  const firmwareKey = makeKey();
   const secret = "test-only-secret-test-only-secret-0123456789";
   const builds = join(home, "builds");
   const env = {
@@ -97,6 +99,9 @@ try {
     JWT_CLIENT_SECRET: secret,
     ENV_SECRET_KEY: secret.slice(0, 32),
     ALLOWED_ORIGINS: "https://extra.example.test, https://other.example.test/",
+    // Where a test can pretend to be GitHub.
+    FIRMWARE_REPOSITORY: `http://127.0.0.1:${releases}/repos/somebody/firmware`,
+    FIRMWARE_KEYS: firmwareKey.publicKey,
     AWS_EC2_METADATA_DISABLED: "true",
     COMMAND_ANSWER_SECONDS: "1",
     AWS_CONFIG_FILE: "/dev/null",
@@ -123,7 +128,7 @@ try {
 
   const files = process.argv.slice(2);
   const list = files.length ? files : globSync("test/*.test.mjs", { cwd: root }).sort();
-  const stack = { api: `http://127.0.0.1:${port}/api/v2/`, control: `http://127.0.0.1:${control}`, redis: `redis://127.0.0.1:${redisPort}/1`, redisDoor: redis.control, secret, builds, dbPort, log: logFile, env };
+  const stack = { api: `http://127.0.0.1:${port}/api/v2/`, control: `http://127.0.0.1:${control}`, redis: `redis://127.0.0.1:${redisPort}/1`, redisDoor: redis.control, secret, builds, dbPort, log: logFile, env, firmwareKey, releases };
   code = await new Promise((resolve) =>
     spawn(process.execPath, ["--test", "--test-concurrency=1", ...list], {
       cwd: root,

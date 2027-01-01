@@ -41,6 +41,10 @@ import {
   typedBuildValues,
 } from "src/services/build-values";
 import { ownBuildValues } from "src/services/build-settings";
+import { checkKeepsItsOwn, firmwareFor } from "src/services/firmware/board";
+import { APP } from "src/services/firmware/package";
+import { sendFirmware } from "src/services/firmware/send";
+import { openFirmware } from "src/services/firmware/versions";
 import {
   BuildPayload,
   DeviceConfigActionType,
@@ -56,7 +60,6 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { Writable } from "stream";
 @Entity("device_profile", { schema: "public" })
 export class DeviceProfile extends EllipsiesBaseModelUUID {
   @Column("varchar", {
@@ -120,6 +123,13 @@ export class DeviceProfile extends EllipsiesBaseModelUUID {
     default: () => "'{}'",
   })
   public problems: ProblemLimits;
+
+  /** The kind of board when its devices get the finished firmware. Empty is an own build. */
+  @Column("varchar", {
+    name: "firmware",
+    nullable: true,
+  })
+  public firmware?: string | null;
 
   public seeds() {
     return [
@@ -368,10 +378,14 @@ export class Device extends EllipsiesBaseModelUUID {
   }
 
   public static async generateDeviceOTAConfig(
-    body: { deviceId: string; buildId: string; host: string },
+    body: { deviceId: string; buildId?: string; firmware?: string; host: string },
     user: any,
   ) {
-    await this.checkBuild(body.deviceId, body.buildId);
+    const buildId = (body.firmware ?? body.buildId) as string;
+    const device = await this.checkBuild(body.deviceId, buildId);
+    const finished = body.firmware && (await firmwareFor(device, body.firmware));
+    // An older HyphenOS would take it and have nothing to connect with.
+    if (finished) await checkKeepsItsOwn(device.identity);
     const url = new URL(body.host);
     const { nonce, timestamp } = generateNonceAndTimestamp();
     // The device couldn't download anything after that.
@@ -379,12 +393,14 @@ export class Device extends EllipsiesBaseModelUUID {
     const payload = {
       port: +url.port || 443,
       host: url.hostname,
-      url: url.pathname + `devices/ota/${body.deviceId}/${body.buildId}`,
-      token: signFirmwareKey(body.deviceId, body.buildId),
-      build: body.buildId,
+      url: url.pathname + `devices/ota/${body.deviceId}/${buildId}`,
+      token: signFirmwareKey(body.deviceId, buildId),
+      build: buildId,
       device: body.deviceId,
       nonce,
       timestamp,
+      // The board checks these itself, before and after the download.
+      ...(finished && { file: finished.signed, fileSignature: finished.signature }),
     };
     const signed = await createSignedPayload(payload, body.deviceId);
     const deviceConfig = await giveCommand({
@@ -401,14 +417,14 @@ export class Device extends EllipsiesBaseModelUUID {
 
   /** Both become part of a path, so only an id and a device we know will do. */
   private static async checkBuild(identity: string, buildId: string) {
-    if (
-      !isId(buildId) ||
-      typeof identity !== "string" ||
-      !/^[\w][\w.:-]*$/.test(identity) ||
-      !(await this.existsBy({ identity }))
-    ) {
+    const device =
+      isId(buildId) && typeof identity === "string" && /^[\w][\w.:-]*$/.test(identity)
+        ? await this.findOneBy({ identity })
+        : null;
+    if (!device) {
       throw new BadRequestError("There is no such device or build");
     }
+    return device;
   }
 
   public static async getBuildArtifacts(
@@ -468,6 +484,12 @@ export class Device extends EllipsiesBaseModelUUID {
     res: ExpressResponse,
   ) {
     await this.checkBuild(deviceId, buildId);
+    const finished = await openFirmware(buildId);
+    if (finished) {
+      const { data } = finished.parts.find(({ name }) => name === APP)!;
+      await sendFirmware(res, [data], data.length, deviceId);
+      return res;
+    }
     const hostBuildRoot =
       process.env.HOST_BUILDS_PATH || path.join(os.tmpdir(), "similie-builds");
     const zipPath = path.join(hostBuildRoot, buildId, `${deviceId}.zip`);
@@ -483,13 +505,6 @@ export class Device extends EllipsiesBaseModelUUID {
     // Find and extract the firmware.bin file on the fly
     const directory = zipStream.pipe(unzipper.Parse({ forceStream: true }));
 
-    const device = await Device.findOne({
-      where: { identity: deviceId },
-    });
-    if (!device) {
-      throw new NotAcceptableError("Device not found");
-    }
-
     let fileFound = false;
 
     for await (const entry of directory) {
@@ -497,67 +512,7 @@ export class Device extends EllipsiesBaseModelUUID {
       console.log(`🔍 Found OTA build artifact: ${fileName}`);
       if (fileName.endsWith("firmware.bin")) {
         fileFound = true;
-        const contentLength = entry.vars.uncompressedSize || 0;
-        console.log(
-          `📦 Streaming OTA firmware for ${deviceId} (${contentLength} bytes)...`,
-        );
-        // Set headers for OTA binary stream
-        res.setHeader("Content-Type", "application/octet-stream");
-        res.setHeader(
-          "Content-Disposition",
-          `attachment; filename="firmware.bin"`,
-        );
-        res.setHeader("Content-Length", contentLength.toString());
-        res.setHeader("Connection", "close");
-
-        console.log(`📦 Streaming OTA firmware for ${deviceId}...`);
-
-        const CHUNK_SIZE = 64 * 1024; // 64 KB
-        const DELAY_MS = 25; // 25 ms pause between chunks (adjust as needed)
-        // const otaUpdate = this.sendOtaProgressUpdate(contentLength, device);
-        // Create a writable stream wrapper for res so we can await drain
-        const writable: Writable = new Writable({
-          write(chunk, encoding, callback) {
-            const ok = res.write(chunk, encoding);
-            if (!ok) {
-              res.once("drain", () => callback());
-            } else {
-              callback();
-            }
-          },
-          final(callback) {
-            res.end();
-            callback();
-          },
-        });
-
-        // Read from entry in chunks and write to writable
-        let totalWritten = 0;
-        for await (const chunk of entry) {
-          // Optionally slice chunk if very large
-          let offset = 0;
-          while (offset < (chunk as Buffer).length) {
-            const sliceLen = Math.min(
-              CHUNK_SIZE,
-              (chunk as Buffer).length - offset,
-            );
-            const slice = (chunk as Buffer).slice(offset, offset + sliceLen);
-            writable.write(slice);
-            totalWritten += sliceLen;
-            offset += sliceLen;
-            if (totalWritten % (512 * 1024) === 0) {
-              console.log(`… ${totalWritten}/${contentLength} bytes`);
-              // otaUpdate(totalWritten);
-            }
-            await new Promise((r) => setTimeout(r, DELAY_MS));
-          }
-        }
-        await new Promise<void>((r, rej) => {
-          writable.end(() => r());
-          writable.on("error", rej);
-        });
-
-        console.log(`✅ Firmware stream complete for ${deviceId}`);
+        await sendFirmware(res, entry, entry.vars.uncompressedSize || 0, deviceId);
         break;
       } else {
         entry.autodrain();

@@ -43,6 +43,7 @@ import { historyOf, type History } from "src/services/history/look";
 import { CheckedController } from "./checked";
 import { PlatformIOBuilder } from "src/services";
 import { DeviceContentItems } from "../models/types";
+import { tryNewSettings } from "src/services/firmware/settings";
 
 /** The fixed words in the addresses that devices and this service use. */
 const ADDRESS_WORDS =
@@ -236,10 +237,19 @@ export class DeviceController extends EllipsiesController<Device> {
 
   @Post("/ota")
   public async createOtaUpdate(
-    @Body() body: { deviceId: string; buildId: string; host: string },
+    @Body() body: { deviceId: string; buildId?: string; firmware?: string; host: string },
     @Req() req: ExpressRequest,
   ): Promise<DeviceConfig> {
     return await Device.generateDeviceOTAConfig(body, req.user);
+  }
+
+  /** Such as the WiFi of its site, without new firmware. The device goes back when they don't work. */
+  @Post("/settings")
+  public async changeSettings(
+    @Body() body: { deviceId?: unknown; values?: unknown },
+    @Res() res: ExpressResponse,
+  ): Promise<DeviceConfig> {
+    return tryNewSettings(body ?? {}, res.locals.user.user);
   }
 
   @Post("/timezone")

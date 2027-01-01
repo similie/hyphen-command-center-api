@@ -37,6 +37,7 @@ import {
   ParameterValueController,
   PublicPageController,
   RepositoryController,
+  FirmwareController,
   SensorController,
   SiteController,
 } from "../controllers";
@@ -171,10 +172,13 @@ const buildRules = () => {
     syncSensorWithDevice: MANAGER,
     removeSensorFromDevice: MANAGER,
     createOtaUpdate: MANAGER,
+    changeSettings: MANAGER,
     getDevicesForOtaUpdate: "FIRMWARE_KEY",
     getArtifact: MANAGER,
     localFlash: MANAGER,
   });
+  // The files for a board hold its private key, as those of a build do.
+  allow(FirmwareController, { ...give(MANAGER, "list", "forBoard"), ...give(USER_MANAGER, "look", "load", "remove") });
   // They hold the WiFi of a site.
   allow(DeviceBuildSettingController, give(MANAGER, "own", "keep", "counts"));
   allow(HeartbeatController, give(VISITOR, Fn.FIND, Fn.SCHEMA));

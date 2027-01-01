@@ -88,3 +88,19 @@ export const readPackage = (raw: Buffer | string, keys: string[]): FirmwarePacka
     parts,
   };
 };
+
+const numbers = (version: string) => {
+  const [main, ...rest] = version.split("+")[0].split("-");
+  return { main: main.split(".").map((part) => Number(part) || 0), rest: rest.join("-") };
+};
+/** The newest first. 0.2.0-rc1 comes before 0.2.0. */
+export const byVersion = (a: string, b: string) => {
+  const [x, y] = [numbers(a), numbers(b)];
+  for (let i = 0; i < Math.max(x.main.length, y.main.length); i++) {
+    const difference = (y.main[i] ?? 0) - (x.main[i] ?? 0);
+    if (difference) return difference;
+  }
+  if (x.rest === y.rest) return 0;
+  if (!x.rest || !y.rest) return x.rest ? 1 : -1;
+  return y.rest.localeCompare(x.rest, "en", { numeric: true });
+};

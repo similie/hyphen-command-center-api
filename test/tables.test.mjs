@@ -121,6 +121,28 @@ test("bars that are there already add up over a longer time, and only once", asy
   assert.equal((await kinds()).Level, "average", "somebody chose that");
 });
 
+test("finished firmware needs one table, one column and the words for one command, which somebody may have written already", async () => {
+  const { name, db } = await old(FILL);
+  assert.equal((await update(name)).code, 0);
+  const whole = await layout(db);
+  const words = async () => (await db.query("select name, description from command_description order by name")).map((d) => `${d.name}: ${d.description}`);
+  const before = await words();
+  // As it was in 2.4.0, where somebody changed the words for another command.
+  await db.query("drop table firmware");
+  await db.query("alter table device_profile drop column firmware");
+  await db.query("delete from schema_migration where name = '2027-01 finished firmware'");
+  await db.query("delete from command_description where name in ('changeSettings', 'forgetPhones')");
+  const again = await update(name);
+  assert.equal(again.code, 0, again.output);
+  assert.deepEqual(await layout(db), whole);
+  assert.deepEqual(await words(), before.filter((line) => !line.startsWith("forgetPhones")), "only the new one comes");
+
+  await db.query("update command_description set description = 'ours' where name = 'changeSettings'");
+  await db.query("delete from schema_migration where name = '2027-01 finished firmware'");
+  assert.equal((await update(name)).code, 0);
+  assert.deepEqual((await words()).filter((line) => line.startsWith("changeSettings")), ["changeSettings: ours"]);
+});
+
 test("the update can run twice, and never puts back what someone changed or deleted", async () => {
   const { name, db } = await old(FILL);
   assert.equal((await update(name)).code, 0);

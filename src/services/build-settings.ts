@@ -22,7 +22,9 @@ type Schema = Record<string, unknown>;
 
 const TYPED = ["string", "text", "number", "boolean", "password"];
 const LONGEST = 1000;
-const canKeep = () => process.env.ENV_SECRET_KEY?.length === 32;
+export const canKeep = () => process.env.ENV_SECRET_KEY?.length === 32;
+export const CANNOT_KEEP =
+  "ENV_SECRET_KEY of this Hyphen needs exactly 32 characters before settings can be kept for a device";
 
 // The name is inside too. So a value that can't be read, or that was moved to
 // another setting, is noticed instead of ending up in firmware.
@@ -136,11 +138,7 @@ export const keepSettings = async (
       updatedAt: now,
     });
   }
-  if (kept.length && !canKeep()) {
-    return refuse(
-      "ENV_SECRET_KEY of this Hyphen needs exactly 32 characters before settings can be kept for a device",
-    );
-  }
+  if (kept.length && !canKeep()) return refuse(CANNOT_KEEP);
   await DeviceBuildSetting.getRepository().manager.transaction(async (db) => {
     for (const key of back) await db.delete(DeviceBuildSetting, { device, key });
     if (!kept.length) return;

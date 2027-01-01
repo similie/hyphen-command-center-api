@@ -24,6 +24,7 @@ import { addService, checkService } from "src/services/flows/services";
 import { readTemplate } from "src/services/flows/templates";
 import { startFlows } from "src/services/flows/work";
 import { countHours } from "src/services/history/hours";
+import { lookForFirmware } from "src/services/firmware/look";
 import { startHistory } from "src/services/history/work";
 import { checkProblems, startProblemCheck } from "src/services/problem-check";
 
@@ -218,6 +219,7 @@ createServer(async (req, res) => {
     if (url.pathname === "/check-problems") return answer(await checkProblems());
     if (url.pathname === "/start-problem-check") return answer(await startProblemCheck());
     if (url.pathname === "/count-hours") return answer(await countHours());
+    if (url.pathname === "/look-for-firmware") return answer(await lookForFirmware());
     if (url.pathname === "/start-history") return answer(await startHistory());
     res.writeHead(404).end();
   } catch (e: any) {

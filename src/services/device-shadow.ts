@@ -39,6 +39,7 @@ import {
 import { takeMessage } from "./flows/work";
 import { deviceSaid } from "./problems";
 import { idOfReading } from "./repeated";
+import { settingsTried } from "./firmware/settings";
 import { sensorAnswered, takeOverSensors } from "./sensor";
 export class DeviceShadowManager {
   private static _instance: DeviceShadowManager | undefined;
@@ -341,7 +342,10 @@ export class DeviceShadowManager {
     } else if (this.isHeartbeatTopic(topic)) {
       // Handle heartbeat topic
       console.log(`Device ${device.identity} heartbeat received.`);
-      await this.saveHeartbeat(message);
+      const heartbeat = await this.saveHeartbeat(message);
+      await settingsTried(device, (heartbeat as Heartbeat | null)?.sys?.set).catch((error) =>
+        console.error("New settings of a device were not kept:", error.message),
+      );
     } else if (this.isOtaTopic(device.identity, topic)) {
       console.log(`Device ${device.identity} OTA update received.`);
       await this.processOtaUpdate(message, device);

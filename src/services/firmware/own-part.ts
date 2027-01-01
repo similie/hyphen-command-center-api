@@ -104,6 +104,15 @@ export const valuesInScript = (script: string): OwnValue[] => {
   return [...found];
 };
 
+const NUMBERS = new Set(["port", "connection", "ap", "cam_port", "wss_port", "wss_insecure"]);
+/** A board only has texts. What a build takes as true or false is 1 or 0 there. */
+export const asBoardValue = (name: string, value: unknown) => {
+  const text = String(value ?? "").trim();
+  if (!NUMBERS.has(name)) return String(value ?? "");
+  if (text === "true" || text === "false") return text === "true" ? "1" : "0";
+  return /^\d{1,5}$/.test(text) ? text : undefined;
+};
+
 /** The settings of a profile that can change over the air, with the board's name for each. */
 export const settingsOverTheAir = (script: string) =>
   Object.fromEntries(

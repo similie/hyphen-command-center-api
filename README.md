@@ -134,6 +134,8 @@ It answers on port 1612, and makes its tables in an empty database by itself.
 | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | An account that may make and remove IoT certificates |
 | `AWS_IOT_POLICY_NAME` | Optional. The IoT policy new certificates get |
 | `HOST_BUILDS_PATH` | Where firmware builds are kept. In Docker, a folder both the host and the container can reach |
+| `FIRMWARE_REPOSITORY` | Optional, `similie/hyphen-os`. Where Hyphen looks once a day for new versions of the finished firmware. Another repository at GitHub, or the whole address of one on a server of your own that answers in the same way, such as `https://git.example.org/api/v1/repos/you/hyphen-os` on Gitea. Empty: it never looks, and you load the files by hand |
+| `FIRMWARE_KEYS` | Optional. Public keys that finished firmware may be signed with, separated by commas, when you build HyphenOS with your own. Each is the text between `BEGIN` and `END` in one line |
 | `COMMAND_ANSWER_SECONDS` | Optional, 60. How long a device has to answer before it counts as "no answer" |
 | `AGENT_ANSWER_SECONDS` | Optional, 20. How long an agent waits for a device before it hears "no answer yet". Many programs give up after 30 |
 | `ALLOWED_ORIGINS` | Optional. Other web addresses that may use this API, separated by commas. The address in the Command Center settings and the phone apps always may |
@@ -160,6 +162,21 @@ start also makes the image of the firmware builder again, so builds have to wait
 
 **Going back to version 1.2.0 or older:** set `NODE_ENV=production` first. Without it those versions
 change the tables to fit themselves at every start, which removes the newer columns and what is in them.
+
+## Firmware
+
+There are two ways, and the profile of a device says which one it gets:
+
+| | Own build | Finished firmware |
+| --- | --- | --- |
+| Made | here, for one device, when somebody asks for it | once per version and kind of board, by [HyphenOS](https://github.com/similie/hyphen-os/blob/main/docs/signed-firmware.md), and signed |
+| The id, certificate, server and WiFi of the device | inside the firmware | beside it on the board. Over USB it gets both, over the air only the firmware |
+| For | your own code, other libraries, other boards | everybody who uses HyphenOS as it is |
+
+- The finished firmware is in the table `firmware`. Hyphen only takes a file that is signed with a key it trusts (`src/services/firmware/keys.ts`), wherever the file comes from, and the board checks the same signature again.
+- What a board gets beside it comes from the script of the profile: `-D CELLULAR_APN=\"{config.apn}\"` says that the setting `apn` is its APN. So a profile with an own build needs nothing more than its kind of board in `firmware`.
+- A device that still has its settings inside its firmware needs one more own build with HyphenOS 0.2.0 or later, over the air or over USB. That one puts them beside it. Before that, `POST /devices/ota` refuses the finished firmware for it.
+- `POST /devices/settings` sends a device another WiFi or APN without new firmware. It tries them for up to half an hour and goes back when it can't reach the server. Only when it says that it kept them, they also count for the next flash. Its server, certificate and SIM PIN can't change this way.
 
 ## Who may use what
 

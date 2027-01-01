@@ -23,6 +23,7 @@ export { default as HighlightController } from "./highlight";
 export { default as CommandDescriptionController } from "./command-description";
 export { default as DeviceBuildSettingController } from "./device-build-setting";
 export { default as PublicPageController } from "./public-page";
+export { default as FirmwareController } from "./firmware";
 export { default as DeviceProblemController } from "./device-problem";
 export { default as DeviceVisitController } from "./device-visit";
 export {

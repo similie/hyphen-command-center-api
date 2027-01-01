@@ -1,6 +1,5 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { readPackage } from "../src/services/firmware/package.ts";
 import {
   ownAddress,
@@ -9,33 +8,12 @@ import {
   settingsOverTheAir,
   valuesInScript,
 } from "../src/services/firmware/own-part.ts";
+import { makeKey, pack as packAny, table } from "./support/firmware.mjs";
 
-const sha = (data) => createHash("sha256").update(data).digest("hex");
-const makeKey = () =>
-  generateKeyPairSync("ec", {
-    namedCurve: "P-256",
-    publicKeyEncoding: { type: "spki", format: "pem" },
-    privateKeyEncoding: { type: "pkcs8", format: "pem" },
-  });
 const [daily, spare, stranger] = [makeKey(), makeKey(), makeKey()];
 const TRUSTED = [daily.publicKey, spare.publicKey];
 
-/** As tools/firmware/firmware.py of HyphenOS does it. */
-const pack = ({ key = daily, files = {}, line = (text) => text, parts = (text) => text } = {}) => {
-  const all = { "bootloader.bin": "boot", "partitions.bin": "table", "firmware.bin": "the firmware", ...files };
-  const places = { "bootloader.bin": 0x1000, "partitions.bin": 0x8000, "firmware.bin": 0x10000 };
-  const list = parts(
-    Object.entries(places).map(([n, at]) => `${at} ${all[n].length} ${sha(all[n])} ${n}\n`).join(""),
-  );
-  const app = all["firmware.bin"];
-  const signed = line(`hyphen-firmware-1 hyphen-os 0.2.0 t-pcie-sim7600 ${app.length} ${sha(app)} ${sha(list)}`);
-  return {
-    signed,
-    signature: sign("sha256", Buffer.from(signed), key.privateKey).toString("base64"),
-    parts: list,
-    files: Object.fromEntries(Object.entries(all).map(([n, d]) => [n, Buffer.from(d).toString("base64")])),
-  };
-};
+const pack = (values) => packAny({ key: daily, ...values });
 const read = (file) => readPackage(typeof file === "string" ? file : JSON.stringify(file), TRUSTED);
 
 describe("a file with firmware", () => {
@@ -110,16 +88,6 @@ describe("what belongs to one board", () => {
   });
 
   test("goes to the end of the file area, in the old and in the new table", () => {
-    const row = (type, kind, at, size) => {
-      const bytes = Buffer.alloc(32);
-      bytes.writeUInt16LE(0x50aa, 0);
-      bytes.set([type, kind], 2);
-      bytes.writeUInt32LE(at, 4);
-      bytes.writeUInt32LE(size, 8);
-      return bytes;
-    };
-    const table = (at, size) =>
-      Buffer.concat([row(1, 2, 0x9000, 0x5000), row(0, 0x10, 0x10000, 0x3c0000), row(1, 0x82, at, size), Buffer.alloc(64, 0xff)]);
     assert.equal(ownAddress(table(0x790000, 0x870000)), 0xff8000);
     assert.equal(ownAddress(table(0xb10000, 0x3e0000)), 0xee8000);
     assert.equal(ownAddress(table(0xb10000, 0x4000)), undefined);

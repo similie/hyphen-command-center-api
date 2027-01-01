@@ -226,6 +226,18 @@ const FUNCTIONS: Record<string, Described> = {
     repeat: true,
     listed: false,
   },
+  changeSettings: {
+    description: "Tries other settings, such as the WiFi, and goes back when they don't work",
+    input: { kind: "text", secret: true },
+    refusals: [
+      ["-1", "The device couldn't read the order"],
+      ["-2", "The device can't use one of these settings"],
+      ["-3", "The device is still trying other settings or new firmware"],
+      ["-4", "The settings of this device are built into its firmware"],
+      ["-5", "The device couldn't save them"],
+    ],
+    listed: false,
+  },
   otaUpdate: {
     description: "Starts a firmware update",
     input: { kind: "text" },
@@ -272,9 +284,15 @@ const VARIABLES: Record<string, Described> = {
   },
 };
 
-export const addStartingCommands = async (db: QueryRunner) => {
+/** All of them, or only some `later` ones. What an install has already stays as it is. */
+export const addStartingCommands = async (db: QueryRunner, later?: string[]) => {
+  const there: { name: string }[] = later
+    ? await db.query(`SELECT "name" FROM "command_description" WHERE "profile" IS NULL`)
+    : [];
+  const known = new Set(there.map(({ name }) => name));
   for (const [type, all] of [["Function", FUNCTIONS], ["Variable", VARIABLES]] as const) {
     for (const [name, about] of Object.entries(all)) {
+      if ((later && !later.includes(name)) || known.has(name)) continue;
       const { input = { kind: "text" }, refusals = [], repeat, confirm, listed } = about;
       await db.query(
         `INSERT INTO "command_description" ("type", "name", "description", "input", "refusals", "repeat", "confirm", "listed", "created_at", "updated_at")

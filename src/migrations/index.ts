@@ -45,4 +45,8 @@ export const migrations: {
     },
   },
   { name: "2027-01 public pages" },
+  {
+    name: "2027-01 finished firmware",
+    run: (db) => addStartingCommands(db, ["changeSettings"]),
+  },
 ];

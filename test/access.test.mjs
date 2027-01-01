@@ -59,6 +59,15 @@ const TABLE = {
     "GET /ota/:deviceId/:buildId": NOBODY, // only the device, with its own key
     "GET /artifacts/:deviceId/:buildId": MANAGER,
     "POST /local-flash": MANAGER,
+    "POST /settings": MANAGER,
+  }),
+  ...generated("firmware", NOBODY, NOBODY, {
+    "GET /versions": MANAGER,
+    "POST /look": USER_MANAGER,
+    "POST /file": USER_MANAGER,
+    "DELETE /versions/:id": USER_MANAGER,
+    "POST /versions/:id/board/:device": MANAGER,
+    ...none(...RAW),
   }),
   ...generated("heartbeats", NOBODY, NOBODY, { "GET ": VISITOR, "GET /schema": VISITOR, ...none(...RAW) }),
   ...generated("registrations", NOBODY, NOBODY, { "GET ": VISITOR, "GET /schema": VISITOR, ...none(...RAW) }),
