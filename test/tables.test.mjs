@@ -103,6 +103,24 @@ test("on an install that has highlights already, the ones we started with become
   assert.deepEqual((await db.query("select name from highlight where on_map order by name")).map((h) => h.name), ["Air temperature", "Rain"]);
 });
 
+test("bars that are there already add up over a longer time, and only once", async () => {
+  const { name, db } = await old(FILL);
+  assert.equal((await update(name)).code, 0);
+  const kinds = async () => Object.fromEntries((await db.query("select name, over_time from highlight where name in ('Rain', 'Level', 'Air temperature')")).map((h) => [h.name, h.over_time]));
+  // As it was in 2.3.0.
+  await db.query("alter table highlight drop column over_time");
+  await db.query("drop table reading_hour, reading_fill");
+  await db.query("delete from schema_migration where name = '2027-01 hours of readings'");
+  await db.query("insert into highlight (name, sources, show, created_at, updated_at) values ('Level', '[]', 'bar', now(), now())");
+  const again = await update(name);
+  assert.equal(again.code, 0, again.output);
+  assert.deepEqual(await kinds(), { Rain: "total", Level: "total", "Air temperature": "average" });
+  assert.equal((await db.query("select count(*)::int as n from reading_hour"))[0].n, 0, "the hours come later, while the API runs");
+  await db.query("update highlight set over_time = 'average' where name = 'Level'");
+  assert.equal((await update(name)).code, 0);
+  assert.equal((await kinds()).Level, "average", "somebody chose that");
+});
+
 test("the update can run twice, and never puts back what someone changed or deleted", async () => {
   const { name, db } = await old(FILL);
   assert.equal((await update(name)).code, 0);
