@@ -3,10 +3,10 @@ import type { UUID } from "@similie/hyphen-command-server-types";
 import { Device, DeviceSensor, DeviceSensorSetting, Highlight, Site } from "../../models";
 import { FROM_PROFILE } from "../../models/device-sensor-setting";
 import type { Counted } from "../../models/reading-hour";
-import type { HighlightSource, OverTime } from "../../models/types";
+import type { HighlightDisplay, HighlightSource, OverTime } from "../../models/types";
 import { isId, refuse } from "../check";
 import { isMaintenance } from "../fleet";
-import { asNumber, type KnownDevice, meaningOf, namesFor } from "../flows/meaning";
+import { asNumber, type KnownDevice, meaningOf, nameOf, namesFor } from "../flows/meaning";
 import { NOT_READINGS, parse } from "../readings";
 import { DAY, dateAt, HOUR, hourStart, MINUTE, startOfDate, zoneOf } from "./clock";
 import { momentOf, type Stored } from "./hours";
@@ -100,27 +100,46 @@ const startsOf = (zone: string, step: Step, from: number, to: number) => {
 };
 
 // ---------- which reading
-type Meaning = { highlight: Highlight; source: HighlightSource; own: KnownDevice; from: string; names: string[]; scale: number; offset: number };
-/** Command Center makes the same id: the highlight, the sensor on the device and the parameter of the source. */
-const meaningIn = async (device: Device, reading: unknown): Promise<Meaning> => {
-  const [, id, sensorKey, key] = (typeof reading === "string" && /^(\S+) (\S+) (.+)$/s.exec(reading)) || refuse("Say which reading");
+export type Meaning = {
+  highlight: Highlight;
+  /** What this device calls it, and how it shows it. */
+  name: string;
+  show: HighlightDisplay;
+  source: HighlightSource;
+  own: KnownDevice;
+  from: string;
+  names: string[];
+  scale: number;
+  offset: number;
+};
+export const knownOf = async (device: Device): Promise<KnownDevice> => {
   const mine = { device: device.id as string };
-  const [highlight, sensors, settings] = await Promise.all([
-    isId(id) ? Highlight.findOneBy({ id: id as UUID }) : null,
+  const [sensors, settings] = await Promise.all([
     DeviceSensor.find({ where: mine, order: { key: "ASC" } }),
     DeviceSensorSetting.findBy(mine),
   ]);
+  return { profile: device.profile, sensors, settings };
+};
+/** Command Center makes the same id: the highlight, the sensor on the device and the parameter of the source. */
+export const meaningIn = async (device: Device, reading: unknown, known?: KnownDevice): Promise<Meaning> => {
+  const [, id, sensorKey, key] = (typeof reading === "string" && /^(\S+) (\S+) (.+)$/s.exec(reading)) || refuse("Say which reading");
+  const [highlight, own] = await Promise.all([isId(id) ? Highlight.findOneBy({ id: id as UUID }) : null, known ?? knownOf(device)]);
+  const { sensors, settings } = own;
   const sensor = sensors.find((one) => one.key === sensorKey)?.sensor;
   const source = highlight?.sources.find((one) =>
     one.key === key && (sensorKey === FROM_PROFILE ? one.profile && one.profile === device.profile : sensor && one.sensor === sensor),
   );
-  const set = settings.find((one) => one.key === sensorKey)?.overrides[key] ?? {};
-  if (!highlight || !source || set.show === "hidden") throw new NotFoundError("This device has no such reading");
+  const setting = settings.find((one) => one.key === sensorKey);
+  const set = setting?.overrides[key] ?? {};
+  const show = set.show ?? highlight?.show;
+  if (!highlight || !source || !show || show === "hidden") throw new NotFoundError("This device has no such reading");
   const siblings = [...new Set(sensors.filter((one) => one.sensor === sensor).map((one) => one.key))];
   return {
     highlight,
+    name: nameOf(highlight, source, set, setting, sensorKey, siblings.length > 1),
+    show,
     source,
-    own: { profile: device.profile, sensors, settings },
+    own,
     from: `${sensorKey} ${key}`,
     names: sensorKey === FROM_PROFILE ? [key] : namesFor(key, sensorKey, siblings),
     scale: set.scale ?? source.scale ?? 1,

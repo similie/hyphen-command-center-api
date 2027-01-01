@@ -44,4 +44,5 @@ export const migrations: {
       await db.query(`UPDATE "highlight" SET "over_time" = 'total' WHERE "show" = 'bar'`);
     },
   },
+  { name: "2027-01 public pages" },
 ];

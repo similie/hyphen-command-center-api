@@ -54,6 +54,20 @@ export const namesFor = (key: string, sensorKey: string, siblings: string[]) => 
   return [...(number ? [`${key}_${number}`] : []), ...(zeroIsTaken ? [] : [`${key}_0`]), key];
 };
 
+/** "Soil moisture, 40 cm deep" when a device has several. */
+export const nameOf = (
+  highlight: Pick<Highlight, "name">,
+  source: HighlightSource,
+  own: { label?: string },
+  setting: { nickname?: string | null } | undefined,
+  sensorKey: string,
+  several: boolean,
+) => {
+  const which = setting?.nickname ?? (several ? sensorKey.split(":").slice(1).join(":") : "");
+  const name = own.label ?? source.label ?? highlight.name;
+  return which ? `${name}, ${which}` : name;
+};
+
 /** Empty when the message doesn't have it. Several when the device has several sensors for it. */
 export const meaningOf = (
   highlight: Pick<Highlight, "name" | "sources">,
@@ -85,8 +99,6 @@ export const meaningOf = (
       number === null
         ? null
         : number * (own.scale ?? source.scale ?? 1) + (own.offset ?? source.offset ?? 0);
-    const which = setting?.nickname ?? (several ? key.split(":").slice(1).join(":") : "");
-    const name = own.label ?? source.label ?? highlight.name;
-    return [{ parameter, value, name: which ? `${name}, ${which}` : name, from: `${key} ${source.key}` }];
+    return [{ parameter, value, name: nameOf(highlight, source, own, setting, key, !!several), from: `${key} ${source.key}` }];
   });
 };

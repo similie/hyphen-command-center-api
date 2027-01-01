@@ -117,6 +117,14 @@ const TABLE = {
     "GET /profile/:profile": MANAGER,
     ...none(...RAW),
   }),
+  ...generated("publicpages", NOBODY, NOBODY, {
+    "GET /device/:device": MANAGER,
+    "PUT /device/:device": ADMIN,
+    "POST /device/:device/link": ADMIN,
+    "GET /shown": NOBODY,
+    "GET /history": NOBODY,
+    ...none(...RAW),
+  }),
   ...generated("decoders", USER_MANAGER, ADMIN, { "POST /test": ADMIN, "GET /check": USER_MANAGER }),
   ...generated("repositories", USER_MANAGER, ADMIN, none(...RAW)),
   ...generated("certificates", NOBODY, NOBODY, { "GET /download/:identity": ADMIN, ...none(...RAW) }),
@@ -198,6 +206,21 @@ test("no route answers without a session, or with a session that has no role", a
     }
     assert.deepEqual(open, []);
   }
+});
+
+test("the session for a public page opens that page and nothing else", async () => {
+  const page = "2".repeat(16);
+  const open = [];
+  for (const route of Object.keys(TABLE)) {
+    const [method, path, options] = example(route);
+    const { status } = await call(method, path, { ...options, as: sign({ page }) });
+    if (!refused(status)) open.push(route);
+  }
+  assert.deepEqual(open.sort(), ["GET publicpages/history", "GET publicpages/shown"]);
+  // With a person, an agent or an app in it, it isn't one.
+  const uid = randomUUID();
+  const mixed = [{ page, uid, user: { uid, role: 5 } }, { page, app: { id: uid, name: "x", may: "read", sites: null } }, { page, agent: {} }, { page: "x" }, { page: { length: 16 } }];
+  for (const as of mixed) assert.equal((await call("GET", "publicpages/shown", { as: sign(as) })).status, 403, JSON.stringify(as));
 });
 
 test("a new route that nobody wrote a rule for is refused, even for an admin", async () => {

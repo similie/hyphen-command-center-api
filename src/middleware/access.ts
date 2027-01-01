@@ -35,6 +35,7 @@ import {
   HighlightController,
   IdentityCertificatesController,
   ParameterValueController,
+  PublicPageController,
   RepositoryController,
   SensorController,
   SiteController,
@@ -52,6 +53,7 @@ import { ParameterValueOwnerBy } from "../models/types";
 import { agentIn } from "../services/agents/who";
 import { appIn } from "../services/apps/who";
 import { withoutFirmwareKey, type FirmwareKey } from "../services/firmware-key";
+import { pageIn } from "../services/public-pages";
 import { checkRequest } from "./requests";
 import { Role } from "./role";
 
@@ -60,9 +62,10 @@ import { Role } from "./role";
  * request passes a check. FIRMWARE_KEY is for a device, never for a person.
  * AGENT is for an assistant that a manager connected, and it opens nothing else.
  * APP is the same for a program that an admin gave a key. It has no person.
+ * PAGE is a visitor of one public page, who sees nothing else.
  */
 type Check = (req: ExpressRequest) => Promise<boolean>;
-type Rule = Role | "FIRMWARE_KEY" | "AGENT" | "APP" | { from: Role; or: [Role, Check] };
+type Rule = Role | "FIRMWARE_KEY" | "AGENT" | "APP" | "PAGE" | { from: Role; or: [Role, Check] };
 
 const { VISITOR, MANAGER, USER_MANAGER, ADMIN } = Role;
 
@@ -254,6 +257,8 @@ const buildRules = () => {
   allow(AgentsController, { ...give(MANAGER, "rules", "stop", "calls", "keepBack"), change: ADMIN });
   allow(AppController, give("APP", "about", "sites", "profiles", "highlights", "devices", "device", "readings", "latest", "problems", "listeners", "listen", "endListener", "give", "order", "takeBack"));
   allow(AppsController, { keepBack: ADMIN });
+  // What is on a public page is for everybody, so an admin decides.
+  allow(PublicPageController, { own: MANAGER, keep: ADMIN, link: ADMIN, ...give("PAGE", "shown", "history") });
   return rules;
 };
 
@@ -333,6 +338,7 @@ const mayUse = async (rule: Rule | undefined, req: ExpressRequest, res: ExpressR
     );
   }
   if (rule === "APP") return !!appIn(res.locals.user);
+  if (rule === "PAGE") return !!pageIn(res.locals.user);
   const role = roleOf(res);
   if (role === undefined) return false;
   if (rule === "AGENT") return role >= MANAGER && !!agentIn(res.locals.user);
