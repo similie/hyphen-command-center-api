@@ -1,18 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { get } from "node:http";
 import { join } from "node:path";
 import JSZip from "jszip";
-import { ROLE, call, createDevice, deviceMessage, onlineDevice, session, sign, sql, stack, takeCalls } from "./support/api.mjs";
+import { ROLE, call, createDevice, deviceMessage, dropOldBuilds, onlineDevice, session, sign, sql, stack, takeCalls, until } from "./support/api.mjs";
 
 const { VISITOR, MANAGER, ADMIN } = ROLE;
 const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]+/;
 
-const build = async (identity) => {
+const zipOf = (build, identity) => join(stack.builds, build, `${identity}.zip`);
+const build = async (identity, firmware = `firmware for ${identity}`) => {
   const id = randomUUID();
   const zip = new JSZip();
-  zip.file("firmware.bin", `firmware for ${identity}`);
+  zip.file("bootloader.bin", "something else");
+  zip.file("firmware.bin", firmware);
   mkdirSync(join(stack.builds, id), { recursive: true });
   writeFileSync(join(stack.builds, id, `${identity}.zip`), await zip.generateAsync({ type: "nodebuffer" }));
   return id;
@@ -224,4 +227,123 @@ test("a build and a device are named by their id, not by a place on the disk", a
   assert.deepEqual((await takeCalls()).filter((c) => c.what === "published"), []);
   const res = await call("GET", `devices/artifacts/${identity}/${buildId}`, { as: MANAGER });
   assert.equal(res.status, 200, res.text);
+});
+
+// ---------- a download that breaks off
+const SIZE = 300_000;
+const bigUpdate = async () => {
+  const { identity } = await onlineDevice();
+  const data = randomBytes(SIZE);
+  const buildId = await build(identity, data);
+  const { order } = await startUpdate(identity, buildId);
+  const path = order.url.replace("/api/v2/", "");
+  const load = (range) => call("GET", path, { as: order.token, headers: range === undefined ? {} : { range } });
+  return { identity, data, buildId, order, path, load };
+};
+
+test("a device gets the rest of its firmware, from the byte it asks for", async () => {
+  const { data, load } = await bigUpdate();
+  const whole = await load();
+  assert.equal(whole.status, 200);
+  assert.deepEqual(whole.buffer, data);
+  assert.equal(whole.headers.get("content-length"), String(SIZE));
+  assert.equal(whole.headers.get("content-range"), null);
+  for (const from of [0, 1, 65_536, 70_001, SIZE - 1]) {
+    const rest = await load(`bytes=${from}-`);
+    assert.equal(rest.status, 206, `from ${from}`);
+    assert.equal(rest.headers.get("content-range"), `bytes ${from}-${SIZE - 1}/${SIZE}`);
+    assert.equal(rest.headers.get("content-length"), String(SIZE - from));
+    assert.ok(rest.buffer.equals(data.subarray(from)), `from ${from}`);
+  }
+});
+
+test("a place behind the end is refused, and what makes no sense gets the whole file", async () => {
+  const { data, load } = await bigUpdate();
+  for (const from of [SIZE, SIZE + 1, 9_999_999_999]) {
+    const res = await load(`bytes=${from}-`);
+    assert.equal(res.status, 416, `from ${from}`);
+    assert.equal(res.headers.get("content-range"), `bytes */${SIZE}`);
+  }
+  for (const range of ["bytes=5-10", "bytes=-5", "bytes=1-,7-", "bytes=99999999999-", "bytes=", "lines=5-", "bytes=0x10-"]) {
+    const res = await load(range);
+    assert.equal(res.status, 200, range);
+    assert.ok(res.buffer.equals(data), range);
+  }
+});
+
+test("the rest needs the same key as the whole", async () => {
+  const [mine, other] = [await bigUpdate(), await bigUpdate()];
+  const headers = { range: "bytes=1000-" };
+  assert.equal((await call("GET", other.path, { as: mine.order.token, headers })).status, 403);
+  assert.equal((await call("GET", other.path, { as: ADMIN, headers })).status, 403);
+  assert.equal((await call("GET", other.path, { headers })).status, 401);
+});
+
+test("after a connection that broke off in the middle, both halves make the whole", async () => {
+  const { data, order, path, load } = await bigUpdate();
+  const first = await new Promise((resolve, reject) => {
+    const pieces = [];
+    const req = get(stack.api + path, { headers: { authentication: `Bearer ${order.token}` } }, (res) => {
+      res.on("data", (piece) => {
+        pieces.push(piece);
+        if (Buffer.concat(pieces).length > 100_000) req.destroy();
+      });
+      res.on("close", () => resolve(Buffer.concat(pieces)));
+    });
+    req.on("error", (error) => error.code !== "ECONNRESET" && reject(error));
+  });
+  assert.ok(first.length > 100_000 && first.length < SIZE, `${first.length} bytes`);
+  const rest = await load(`bytes=${first.length}-`);
+  assert.equal(rest.status, 206);
+  assert.ok(Buffer.concat([first, rest.buffer]).equals(data));
+});
+
+test("the key lasts for a long update, and the order reaches a device for a quarter of an hour", async () => {
+  const { identity, order } = await bigUpdate();
+  const { iat, exp } = JSON.parse(Buffer.from(order.token.split(".")[1], "base64url").toString());
+  assert.equal(exp - iat, 90 * 60);
+  const [{ until: end }] = await sql(`select meta->>'until' as "until" from device_config where identity = $1`, [identity]);
+  assert.ok(Math.abs(Date.parse(end) - Date.now() - 15 * 60_000) < 20_000, end);
+});
+
+test("a build goes when its device runs it, and only then", async () => {
+  const [mine, other] = [await bigUpdate(), await bigUpdate()];
+  const there = ({ buildId, identity }) => existsSync(zipOf(buildId, identity));
+  const say = ({ identity }, content) => deviceMessage(`Hy/Config/OTA/ack/${identity}`, JSON.stringify(content));
+  await mine.load();
+  for (const content of [
+    { status: "started" },
+    { status: "failed", code: 500, error: "The connection was lost" },
+    { status: "complete" },
+    { status: "complete", build: "unknown" },
+    { status: "complete", build: `../${mine.buildId}` },
+    { status: "complete", build: other.buildId },
+  ])
+    await say(mine, content);
+  assert.ok(there(mine) && there(other));
+  await say(mine, { status: "complete", build: mine.buildId });
+  await until("the build is gone", async () => !there(mine));
+  assert.ok(there(other), "the one of the other device stays");
+  assert.equal((await mine.load("bytes=5-")).status, 406);
+});
+
+test("builds that nobody needs any more are removed with the key inside them", async () => {
+  const longAgo = (path, minutes) => utimesSync(path, ...Array(2).fill(new Date(Date.now() - minutes * 60_000)));
+  const { identity } = await onlineDevice();
+  const made = async (minutes) => {
+    const id = await build(identity);
+    longAgo(zipOf(id, identity), minutes);
+    longAgo(join(stack.builds, id), minutes);
+    return id;
+  };
+  const [forgotten, younger, ordered] = [await made(100), await made(80), await made(100)];
+  const [empty, running] = [randomUUID(), randomUUID()];
+  for (const id of [empty, running, "not-a-build"]) mkdirSync(join(stack.builds, id), { recursive: true });
+  for (const name of [empty, "not-a-build"]) longAgo(join(stack.builds, name), 100);
+  await startUpdate(identity, ordered);
+
+  await dropOldBuilds();
+  const there = (name) => existsSync(join(stack.builds, name));
+  assert.deepEqual([forgotten, empty].map(there), [false, false]);
+  assert.deepEqual([younger, ordered, running, "not-a-build"].map(there), [true, true, true, true]);
 });

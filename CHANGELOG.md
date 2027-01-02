@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## Unreleased
+
+The database needs no update.
+
+### Features
+
+* A device can ask for the rest of its firmware after the connection broke off: `GET /devices/ota/:deviceId/:buildId` understands `Range: bytes=1000-` and answers with 206. Without it nothing changes. HyphenOS uses it from 0.2.2 on
+
+### Changes
+
+* The key in an order to update is good for 90 minutes instead of 15, still for this one file and this one device. A device that is offline gets the order as long as before, for 15 minutes
+
+### Fixes
+
+* An own build is no longer removed after it was sent once. It stays until its device says that it runs it, or until the key has ended
+* Builds that nobody fetched are removed after a while. They hold the private key of their device and stayed on the server for good
+
 ## 2.5.1 (2027-01-02)
 
 Goes together with Command Center 2.5.1. The database needs no update after 2.5.0.

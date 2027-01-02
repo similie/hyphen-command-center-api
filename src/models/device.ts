@@ -32,7 +32,7 @@ import { DeviceSensor, Sensor } from "./sensor";
 import { giveCommand } from "src/services/commands";
 import { isId } from "src/services/check";
 import {
-  FIRMWARE_KEY_MINUTES,
+  ORDER_MINUTES,
   signFirmwareKey,
 } from "src/services/firmware-key";
 import {
@@ -43,6 +43,7 @@ import {
 import { ownBuildValues } from "src/services/build-settings";
 import { checkKeepsItsOwn, firmwareFor } from "src/services/firmware/board";
 import { APP } from "src/services/firmware/package";
+import { buildFile, keepBuild, openBuild } from "src/services/firmware/builds";
 import { sendFirmware } from "src/services/firmware/send";
 import { openFirmware } from "src/services/firmware/versions";
 import {
@@ -55,10 +56,7 @@ import {
 import { DeviceConfig, Heartbeat } from ".";
 import DeviceStreams from "./devicestream";
 import DeviceSensorSetting from "./device-sensor-setting";
-import unzipper from "unzipper";
 import fs from "fs";
-import os from "os";
-import path from "path";
 
 @Entity("device_profile", { schema: "public" })
 export class DeviceProfile extends EllipsiesBaseModelUUID {
@@ -394,10 +392,11 @@ export class Device extends EllipsiesBaseModelUUID {
     const finished = body.firmware && (await firmwareFor(device, body.firmware));
     // An older HyphenOS would take it and have nothing to connect with.
     if (finished) await checkKeepsItsOwn(device.identity);
+    else await keepBuild(buildId, device.identity);
     const url = new URL(body.host);
     const { nonce, timestamp } = generateNonceAndTimestamp();
-    // The device couldn't download anything after that.
-    const until = new Date(Date.now() + FIRMWARE_KEY_MINUTES * 60_000);
+    // Later it might not have enough time left for the download.
+    const until = new Date(Date.now() + ORDER_MINUTES * 60_000);
     const payload = {
       port: +url.port || 443,
       host: url.hostname,
@@ -441,15 +440,7 @@ export class Device extends EllipsiesBaseModelUUID {
     res: ExpressResponse,
   ) {
     await this.checkBuild(deviceId, buildId);
-    const hostBuildRoot =
-      process.env.HOST_BUILDS_PATH || path.join(os.tmpdir(), "similie-builds");
-    const zipPath = path.join(
-      hostBuildRoot,
-      // os.tmpdir(),
-      // "similie-builds",
-      buildId,
-      `${deviceId}.zip`,
-    );
+    const zipPath = buildFile(buildId, deviceId);
     if (fs.existsSync(zipPath)) {
       res.setHeader("Content-Type", "application/zip");
       res.setHeader(
@@ -493,52 +484,14 @@ export class Device extends EllipsiesBaseModelUUID {
   ) {
     await this.checkBuild(deviceId, buildId);
     const finished = await openFirmware(buildId);
-    if (finished) {
-      const { data } = finished.parts.find(({ name }) => name === APP)!;
-      await sendFirmware(res, [data], data.length, deviceId);
-      return res;
-    }
-    const hostBuildRoot =
-      process.env.HOST_BUILDS_PATH || path.join(os.tmpdir(), "similie-builds");
-    const zipPath = path.join(hostBuildRoot, buildId, `${deviceId}.zip`);
-
-    console.log(`🔍 Looking for OTA build artifact at ${zipPath}...`);
-    if (!fs.existsSync(zipPath)) {
+    const data = finished
+      ? finished.parts.find(({ name }) => name === APP)!.data
+      : await openBuild(buildId, deviceId);
+    if (!data) {
       throw new NotAcceptableError("OTA build artifact not found");
     }
-
-    // Create a read stream from the zip file
-    const zipStream = fs.createReadStream(zipPath);
-
-    // Find and extract the firmware.bin file on the fly
-    const directory = zipStream.pipe(unzipper.Parse({ forceStream: true }));
-
-    let fileFound = false;
-
-    for await (const entry of directory) {
-      const fileName = entry.path;
-      console.log(`🔍 Found OTA build artifact: ${fileName}`);
-      if (fileName.endsWith("firmware.bin")) {
-        fileFound = true;
-        await sendFirmware(res, entry, entry.vars.uncompressedSize || 0, deviceId);
-        break;
-      } else {
-        entry.autodrain();
-      }
-    }
-
-    if (!fileFound) {
-      console.error(`❌ firmware.bin not found in ${zipPath}`);
-      res.status(404).json({ error: "Firmware not found in artifact" });
-    }
-
-    // Optionally cleanup (only if safe and ephemeral)
-    try {
-      fs.unlinkSync(zipPath);
-    } catch (e) {
-      console.warn(`⚠️ Could not delete build artifact: ${e}`);
-    }
-
+    // A build stays until the device says that it runs it: the connection can break off.
+    await sendFirmware(res, data, deviceId);
     return res;
   }
 

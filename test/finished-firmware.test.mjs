@@ -241,6 +241,10 @@ describe("a board", { concurrency: 1 }, () => {
     const file = await call("GET", path, { as: order.token });
     assert.equal(file.status, 200, file.text);
     assert.deepEqual(file.buffer, Buffer.alloc(200_000, 9));
+    const rest = await call("GET", path, { as: order.token, headers: { range: "bytes=150000-" } });
+    assert.equal(rest.status, 206, "after a connection that broke off");
+    assert.deepEqual(rest.buffer, Buffer.alloc(50_000, 9));
+    assert.equal(rest.headers.get("content-range"), "bytes 150000-199999/200000");
     assert.equal((await call("GET", path, { as: MANAGER })).status, 403, "only with the key from the order");
   });
 

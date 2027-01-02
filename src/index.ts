@@ -16,6 +16,7 @@ import {
 } from "@similie/hyphen-command-server-types";
 import { addService } from "./services/flows/services";
 import { startFlows } from "./services/flows/work";
+import { startBuilds } from "./services/firmware/builds";
 import { startFirmware } from "./services/firmware/look";
 import { startHistory } from "./services/history/work";
 import { startProblemCheck } from "./services/problem-check";
@@ -50,6 +51,7 @@ dotenv.config();
   await startFlows();
   await startHistory();
   await startFirmware();
+  await startBuilds();
   process.on("SIGTERM", async () => {
     try {
       await shutdownModules(ctx, loaded);

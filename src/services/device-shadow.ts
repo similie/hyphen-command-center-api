@@ -29,6 +29,9 @@ import { ForwarderService } from "./forwarder";
 import { CertificateManager } from "./certificate-manager";
 import { ServiceRunner } from "./runner";
 import { withoutFirmwareKey } from "./firmware-key";
+import { isId } from "./check";
+import { dropBuild } from "./firmware/builds";
+import { parse } from "./readings";
 import {
   deviceSpoke,
   isFromUs,
@@ -262,6 +265,13 @@ export class DeviceShadowManager {
     device: Device,
   ) {
     this._ackQueue.add(this.OTA_TOPIC_PREFIX, { message, device });
+    const { status, build } = Object(parse(message));
+    // It runs its own build now, and nobody needs the file with its private key any more.
+    if (status === "complete" && isId(build)) {
+      await dropBuild(build, device.identity).catch((error) =>
+        console.error("A build was not removed:", error.message),
+      );
+    }
   }
 
   private async createRegistrationEntry(message: Buffer<ArrayBufferLike>) {

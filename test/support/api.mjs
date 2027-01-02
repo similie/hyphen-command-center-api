@@ -17,7 +17,7 @@ export const session = (role) =>
   })());
 
 /** `as` is a role or a token; leave it out to call without signing in. */
-export const call = async (method, path, { as, body, query } = {}) => {
+export const call = async (method, path, { as, body, query, headers } = {}) => {
   const search = query
     ? "?" + new URLSearchParams(Object.entries(query).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]))
     : "";
@@ -27,6 +27,7 @@ export const call = async (method, path, { as, body, query } = {}) => {
     headers: {
       ...(as !== undefined && { authentication: `Bearer ${typeof as === "number" ? session(as) : as}` }),
       ...(body !== undefined && { "content-type": "application/json" }),
+      ...headers,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -36,7 +37,7 @@ export const call = async (method, path, { as, body, query } = {}) => {
   try {
     json = JSON.parse(text);
   } catch {}
-  return { status: res.status, text, json, buffer };
+  return { status: res.status, headers: res.headers, text, json, buffer };
 };
 
 const control = async (path, body) => {
@@ -66,6 +67,8 @@ export const lookEverywhere = () => control("/look-everywhere", {});
 export const countHours = () => control("/count-hours", {});
 /** What happens once a day. */
 export const lookForFirmware = () => control("/look-for-firmware", {});
+/** What happens every quarter of an hour. */
+export const dropOldBuilds = () => control("/drop-old-builds", {});
 export const forgetOld = () => control("/forget-old", {});
 /** Whether Hyphen reaches the broker. */
 export const connected = (is) => control("/connected", { connected: is });

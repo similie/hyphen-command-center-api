@@ -3,8 +3,8 @@ import Docker, { Container } from "dockerode";
 import { ExpressResponse } from "@similie/ellipsies";
 import { BuildPayload } from "src/models/types";
 import { withoutPasswords } from "./build-values";
+import { buildsFolder } from "./firmware/builds";
 import fs from "fs";
-import os from "os";
 import path from "path";
 export class PlatformIOBuilder {
   private static dockerInstance: Docker | null = null;
@@ -84,11 +84,7 @@ export class PlatformIOBuilder {
   };
 
   public static ensureBuildDir(buildId: string) {
-    // const hostTmpRoot = os.tmpdir(); // System temp dir image_builds
-    const hostBuildRoot =
-      process.env.HOST_BUILDS_PATH || path.join(os.tmpdir(), "similie-builds");
-
-    const hostBuildPath = path.join(hostBuildRoot, buildId);
+    const hostBuildPath = path.join(buildsFolder(), buildId);
     fs.mkdirSync(hostBuildPath, { recursive: true });
 
     return hostBuildPath;
