@@ -6,8 +6,16 @@ import { isObject } from "./check";
  * and repeats the answer in every heartbeat until it restarts:
  *
  *   "sys": {"gps": {"at": 1798848212, "lat": 1.234567, "lng": 2.345678, "alt": 149, "sat": 23, "hdop": 0.6}}
+ *
+ * `alt` is its elevation in metres above the sea.
  */
 type Said = { at: number; lat: number; lng: number; alt?: number; sat?: number; hdop?: number };
+
+/**
+ * An elevation from fewer satellites than this is not kept. Indoors, with 5 to 15 of them, one device
+ * said 111 and 164 metres at the same spot, and called both good.
+ */
+const FOR_ELEVATION = 16;
 
 const HOUR = 60 * 60;
 /** A satellite receiver without a date starts in 1980. */
@@ -25,10 +33,19 @@ const read = (gps: unknown): Said | undefined => {
     at: Number(at),
     lat,
     lng,
-    ...(within(alt, 20_000) && { alt }),
+    ...(within(alt, 20_000) && within(sat, 200) && sat >= FOR_ELEVATION && { alt }),
     ...(within(sat, 200) && { sat }),
     ...(within(hdop, 100) && { hdop }),
   };
+};
+
+/** How high the device stands. It belongs to the place, so it is gone when somebody moved the device. */
+export const ELEVATION = `CASE WHEN jsonb_typeof("d"."meta"->'position'->'alt') = 'number'
+    AND "d"."meta"->'position'->'lat' = to_jsonb("d"."lat") AND "d"."meta"->'position'->'lng' = to_jsonb("d"."lng")
+  THEN ("d"."meta"->'position'->>'alt')::float8 END`;
+export const elevationOf = ({ lat, lng, meta }: Pick<Device, "lat" | "lng" | "meta">): number | null => {
+  const place = (meta as { position?: Said } | null)?.position;
+  return place && lat != null && place.lat === lat && place.lng === lng ? (place.alt ?? null) : null;
 };
 
 /**

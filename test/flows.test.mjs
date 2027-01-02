@@ -31,6 +31,19 @@ describe("on the way", () => {
     assert.doesNotMatch(JSON.stringify([run, delivery]), /key-one|key-two/);
   });
 
+  alone("a flow knows how high a device stands, when it measured its place itself", async () => {
+    const connection = await web();
+    const position = { at: 1798848212, lat: -1.5, lng: 120.25, alt: 149 };
+    const [hill, moved] = [await createDevice({ lat: -1.5, lng: 120.25, meta: { position } }), await createDevice({ lat: -1.6, lng: 120.25, meta: { position } })];
+    const flow = await publish([step("set", { set: [{ field: "height", value: "{{ device.elevation }}" }] }), to(connection, "/height")], {});
+    for (const [device, height] of [[hill, 149], [moved, null]]) {
+      got.length = 0;
+      await say(device, { payload: { t: 1 } });
+      await quiet(flow);
+      assert.equal(at("/height")[0].body.height ?? null, height);
+    }
+  });
+
   alone("each start hears its own devices and topics", async () => {
     const connection = await web();
     const [north, south] = [await make("sites", { name: "N", timezone: "UTC" }), await make("sites", { name: "S", timezone: "UTC" })];

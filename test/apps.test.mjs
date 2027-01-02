@@ -92,7 +92,7 @@ describe("apps", { concurrency: 8 }, () => {
     const { heardAt, ...known } = one;
     assert.ok(Math.abs(Date.parse(heardAt) - Date.now()) < 10_000);
     assert.deepEqual(known, {
-      id: on.id, identity: on.identity, name: on.name, notes: "Behind the hut", online: true, lat: 1.5, lng: -70.25,
+      id: on.id, identity: on.identity, name: on.name, notes: "Behind the hut", online: true, lat: 1.5, lng: -70.25, elevation: null,
       site: { id: site.id, name: site.name, timezone: "America/Bogota" }, profile: { id: profile.id, name: profile.name },
     });
     assert.equal((await read("devices", { site: site.id, online: "false" })).items.length, 7);

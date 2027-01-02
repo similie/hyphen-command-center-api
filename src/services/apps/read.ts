@@ -76,6 +76,8 @@ export type ShownDevice = {
   heardAt: string | null;
   lat: number | null;
   lng: number | null;
+  /** In metres above the sea, when the device measured its place with GPS. */
+  elevation: number | null;
 };
 export const shown = (found: Found): ShownDevice => ({
   id: found.id,
@@ -88,6 +90,7 @@ export const shown = (found: Found): ShownDevice => ({
   heardAt: found.heard?.toISOString() ?? null,
   lat: found.lat,
   lng: found.lng,
+  elevation: found.elevation,
 });
 
 /** By its identity, its id or its exact name. */

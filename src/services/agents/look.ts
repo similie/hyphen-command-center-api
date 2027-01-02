@@ -107,12 +107,12 @@ const pageOf = async ({ where, values }: Filtered, start: number, most = MOST) =
   return { devices, total };
 };
 
-const inShort = ({ name, identity, site, profile, online, heard, lat, lng }: Found) => ({
+const inShort = ({ name, identity, site, profile, online, heard, lat, lng, elevation }: Found) => ({
   name,
   identity,
   ...known({ site, profile }),
   online,
-  ...known({ last_heard: heard?.toISOString(), lat: place(lat), lng: place(lng) }),
+  ...known({ last_heard: heard?.toISOString(), lat: place(lat), lng: place(lng), elevation_m: elevation }),
 });
 
 export const findDevices = async (agent: Agent, { start = 0, ...filter }: Filter & { start?: number }) => {

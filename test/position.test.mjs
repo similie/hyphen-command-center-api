@@ -2,7 +2,9 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { ROLE, call, deviceMessage, onlineDevice, sql, takeCalls, until } from "./support/api.mjs";
+import { ROLE, call, deviceMessage, make, onlineDevice, sql, takeCalls, until } from "./support/api.mjs";
+import { use } from "./support/agents.mjs";
+import { read } from "./support/apps.mjs";
 
 const { ADMIN, MANAGER, VISITOR } = ROLE;
 const now = () => Math.floor(Date.now() / 1000);
@@ -58,10 +60,35 @@ describe("where a device is", () => {
     }
   });
 
+  test("comes with its elevation for programs and agents, until somebody moves it", async () => {
+    const site = await make("sites", { name: `Hill ${randomUUID()}`, timezone: "America/Bogota" });
+    const device = await onlineDevice({ name: `Peak ${randomUUID()}`, site: site.id });
+    const all = async () => {
+      const [found] = (await read("devices", { site: site.id })).items;
+      const [named] = (await use("find_devices", { text: device.name })).devices;
+      return [found.elevation, named.elevation_m];
+    };
+    assert.deepEqual(await all(), [null, undefined]);
+    await beat(device, { at: now(), ...HERE });
+    assert.deepEqual(await all(), [149, 149]);
+    await put(device, { lat: 5 });
+    assert.deepEqual(await all(), [null, undefined], "it was measured somewhere else");
+  });
+
+  test("has no elevation with few satellites, because that can be far off", async () => {
+    const device = await onlineDevice();
+    const at = now();
+    await beat(device, { at: at - 60, ...HERE, sat: 15 });
+    const { alt, ...rest } = HERE;
+    assert.deepEqual((await of(device)).meta.position, { at: at - 60, ...rest, sat: 15 });
+    await beat(device, { at, ...HERE, sat: 16 });
+    assert.equal((await of(device)).meta.position.alt, alt);
+  });
+
   test("is there without details that make no sense", async () => {
     const device = await onlineDevice();
     const at = now();
-    await beat(device, { at, ...HERE, sat: "many", hdop: 1e9, alt: null, more: "x".repeat(50) });
+    await beat(device, { at, ...HERE, sat: "many", hdop: 1e9, alt: 12, more: "x".repeat(50) });
     assert.deepEqual((await of(device)).meta.position, { at, lat: HERE.lat, lng: HERE.lng });
   });
 
