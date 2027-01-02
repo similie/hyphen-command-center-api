@@ -2,9 +2,9 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
-## Unreleased
+## 2.6.0 (2027-01-02)
 
-The database needs no update.
+Goes together with Command Center 2.6.0. The database needs no update after 2.5.0.
 
 ### Features
 
