@@ -37,6 +37,7 @@ import {
   withoutSecretValue,
 } from "./commands";
 import { takeMessage } from "./flows/work";
+import { takePosition } from "./position";
 import { deviceSaid } from "./problems";
 import { idOfReading } from "./repeated";
 import { apnInUse, settingsTried } from "./firmware/settings";
@@ -349,6 +350,9 @@ export class DeviceShadowManager {
           console.error("New settings of a device were not kept:", error.message),
         );
       }
+      await takePosition(device, sys).catch((error) =>
+        console.error("The place of a device was not saved:", error.message),
+      );
     } else if (this.isOtaTopic(device.identity, topic)) {
       console.log(`Device ${device.identity} OTA update received.`);
       await this.processOtaUpdate(message, device);

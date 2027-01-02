@@ -49,7 +49,7 @@ export const migrations: {
   {
     name: "2027-01 finished firmware",
     run: async (db) => {
-      await addStartingCommands(db, ["changeSettings"]);
+      await addStartingCommands(db, ["changeSettings", "getPosition"]);
       await describeNewApn(db);
     },
   },

@@ -121,7 +121,7 @@ test("bars that are there already add up over a longer time, and only once", asy
   assert.equal((await kinds()).Level, "average", "somebody chose that");
 });
 
-test("finished firmware needs one table, one column and the words for one command, which somebody may have written already", async () => {
+test("finished firmware needs one table, one column and the words for two commands, which somebody may have written already", async () => {
   const { name, db } = await old(FILL);
   assert.equal((await update(name)).code, 0);
   const whole = await layout(db);
@@ -131,11 +131,11 @@ test("finished firmware needs one table, one column and the words for one comman
   await db.query("drop table firmware");
   await db.query("alter table device_profile drop column firmware");
   await db.query("delete from schema_migration where name = '2027-01 finished firmware'");
-  await db.query("delete from command_description where name in ('changeSettings', 'forgetPhones')");
+  await db.query("delete from command_description where name in ('changeSettings', 'getPosition', 'forgetPhones')");
   const again = await update(name);
   assert.equal(again.code, 0, again.output);
   assert.deepEqual(await layout(db), whole);
-  assert.deepEqual(await words(), before.filter((line) => !line.startsWith("forgetPhones")), "only the new one comes");
+  assert.deepEqual(await words(), before.filter((line) => !line.startsWith("forgetPhones")), "only the new ones come");
 
   // The app has to know the new answers about an APN, unless somebody wrote their own.
   const apn = async () => (await db.query("select refusals, confirm from command_description where name = 'setApn'"))[0];

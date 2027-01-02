@@ -1,0 +1,83 @@
+// A device that was asked where it is says so in its heartbeats.
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { ROLE, call, deviceMessage, onlineDevice, sql, takeCalls, until } from "./support/api.mjs";
+
+const { ADMIN, MANAGER, VISITOR } = ROLE;
+const now = () => Math.floor(Date.now() / 1000);
+const HERE = { lat: -1.234567, lng: 120.345678, alt: 149, sat: 23, hdop: 0.6 };
+
+/** The heartbeat, once everything that it causes has happened. */
+const beat = async (device, gps) => {
+  const mark = randomUUID();
+  const topic = `Hy/Post/Heartbeat/${device.identity}`;
+  await deviceMessage(topic, JSON.stringify({ device: device.identity, sys: { mark, ...(gps !== undefined && { gps }) } }));
+  await until("the heartbeat is stored", async () => (await sql("select 1 from heartbeat where sys->>'mark' = $1", [mark])).length);
+  await new Promise((r) => setTimeout(r, 60));
+};
+const of = async (device) => (await sql("select lat, lng, meta from device where id = $1", [device.id]))[0];
+const put = (device, body) => call("PUT", `devices/${device.id}`, { as: ADMIN, body });
+
+describe("where a device is", () => {
+  test("is saved with how good it is, and nothing else of the device changes", async () => {
+    const device = await onlineDevice({ lat: 1, lng: 2, meta: { mainReading: "level" } });
+    await beat(device);
+    assert.deepEqual(await of(device), { lat: 1, lng: 2, meta: { mainReading: "level" } }, "a usual heartbeat");
+    const gps = { at: now() - 5, ...HERE };
+    await beat(device, gps);
+    assert.deepEqual(await of(device), { lat: HERE.lat, lng: HERE.lng, meta: { mainReading: "level", position: gps } });
+    const seen = (await call("GET", "devices/latest", { as: VISITOR, query: { device: device.id } })).json;
+    const [{ device: shown }] = Array.isArray(seen) ? seen : [seen];
+    assert.deepEqual([shown.lat, shown.lng], [HERE.lat, HERE.lng]);
+  });
+
+  test("counts once, so a place that somebody writes down afterwards stays", async () => {
+    const device = await onlineDevice();
+    const gps = { at: now() - 60, ...HERE };
+    await beat(device, gps);
+    await put(device, { lat: 5, lng: 6 });
+    await beat(device, gps);
+    await beat(device, { ...gps, at: gps.at - 1000, lat: 7 });
+    const kept = await of(device);
+    assert.deepEqual([kept.lat, kept.lng], [5, 6]);
+    await beat(device, { ...gps, at: now(), lat: 8 });
+    assert.equal((await of(device)).lat, 8, "it looked again");
+  });
+
+  test("stays as it was when the device found nothing, or says something impossible", async () => {
+    const device = await onlineDevice({ lat: 1, lng: 2 });
+    const at = now();
+    for (const gps of [
+      { at, found: false }, null, "here", [], 5,
+      { at, lat: 91, lng: 0 }, { at, lat: 1, lng: 181 }, { at, lat: "1", lng: "2" }, { at, lat: 0, lng: 0 }, { at, lat: 3 },
+      { lat: 3, lng: 4 }, { at: 0, lat: 3, lng: 4 }, { at: at + 7200, lat: 3, lng: 4 }, { at: 315964800, lat: 3, lng: 4 }, { at: "1; drop", lat: 3, lng: 4 },
+    ]) {
+      await beat(device, gps);
+      assert.deepEqual(await of(device), { lat: 1, lng: 2, meta: {} }, JSON.stringify(gps));
+    }
+  });
+
+  test("is there without details that make no sense", async () => {
+    const device = await onlineDevice();
+    const at = now();
+    await beat(device, { at, ...HERE, sat: "many", hdop: 1e9, alt: null, more: "x".repeat(50) });
+    assert.deepEqual((await of(device)).meta.position, { at, lat: HERE.lat, lng: HERE.lng });
+  });
+
+  test("somebody can ask for it, and reads why a device can't say", async () => {
+    const device = await onlineDevice();
+    await takeCalls();
+    const ask = (as) => call("POST", "devicesconfig", { as, body: { identity: device.identity, actionType: "Function", actionName: "getPosition" } });
+    assert.equal((await ask(VISITOR)).status, 403);
+    const answers = { 1: [1, undefined], "-1": [-1, "The device has no modem, or uses WiFi only"], "-2": [-1, "The device is taking new firmware. Try again later"] };
+    for (const [value, [state, reason]] of Object.entries(answers)) {
+      const order = await ask(MANAGER);
+      assert.equal(order.status, 200, order.text);
+      const { id } = order.json;
+      await deviceMessage(`Hy/Post/Function/Result/${device.identity}/getPosition/${id}`, JSON.stringify({ id: device.identity, request: id, value: Number(value) }));
+      const row = await until("the answer is there", async () => (await sql("select state, meta from device_config where id = $1 and state <> 0", [id]))[0]);
+      assert.deepEqual([row.state, row.meta.reason, row.meta.described], [state, reason, true]);
+    }
+  });
+});

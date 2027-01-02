@@ -193,6 +193,16 @@ const FUNCTIONS: Record<string, Described> = {
     confirm:
       "The device restarts and tries it. Leave it switched on. If it isn't online after 30 minutes, the old APN comes back.",
   },
+  getPosition: {
+    description:
+      "Finds where the device is, with the GPS of its modem, and puts it there on the map. It looks for up to 3 minutes and needs a GPS antenna with a view of the sky",
+    input: none,
+    refusals: [
+      ["-1", "The device has no modem, or uses WiFi only"],
+      ["-2", "The device is taking new firmware. Try again later"],
+    ],
+    repeat: true,
+  },
   reboot: {
     description: "Restarts the device",
     input: none,
