@@ -1,5 +1,5 @@
 import { Device } from "../models";
-import { isObject } from "./check";
+import { isElevation, isObject } from "./check";
 
 /**
  * Where a device says it is. It only looks when somebody asks it to with `getPosition`,
@@ -33,24 +33,28 @@ const read = (gps: unknown): Said | undefined => {
     at: Number(at),
     lat,
     lng,
-    ...(within(alt, 20_000) && within(sat, 200) && sat >= FOR_ELEVATION && { alt }),
+    ...(isElevation(alt) && within(sat, 200) && sat >= FOR_ELEVATION && { alt }),
     ...(within(sat, 200) && { sat }),
     ...(within(hdop, 100) && { hdop }),
   };
 };
 
-/** How high the device stands. It belongs to the place, so it is gone when somebody moved the device. */
-export const ELEVATION = `CASE WHEN jsonb_typeof("d"."meta"->'position'->'alt') = 'number'
-    AND "d"."meta"->'position'->'lat' = to_jsonb("d"."lat") AND "d"."meta"->'position'->'lng' = to_jsonb("d"."lng")
-  THEN ("d"."meta"->'position'->>'alt')::float8 END`;
-export const elevationOf = ({ lat, lng, meta }: Pick<Device, "lat" | "lng" | "meta">): number | null => {
-  const place = (meta as { position?: Said } | null)?.position;
-  return place && lat != null && place.lat === lat && place.lng === lng ? (place.alt ?? null) : null;
+/**
+ * What changes when somebody moves a device by hand. An elevation by GPS was measured at the
+ * place before, so it goes, unless they say what it is now.
+ */
+export const whenMoved = (device: Device | null, changes: Partial<Device>): Partial<Device> => {
+  const moves = (["lat", "lng"] as const).some((key) => changes?.[key] !== undefined && changes[key] !== device?.[key]);
+  const byGps = typeof device?.elevation === "number" && device.elevation === device.meta?.position?.alt;
+  return moves && byGps && changes.elevation === undefined ? { ...changes, elevation: null } : changes;
 };
 
 /**
  * Puts the device there on the map, once for each time it looked. So a place that
  * somebody writes down afterwards stays, whatever the next heartbeats say.
+ *
+ * An elevation that somebody typed in stays even when the device looks again, because
+ * satellites are less exact than a measured one. Only what came from GPS gives way to it.
  */
 export const takePosition = async (
   device: Pick<Device, "identity" | "id">,
@@ -60,10 +64,11 @@ export const takePosition = async (
   if (!said) return;
   const [, moved] = await Device.query(
     `UPDATE "device" SET "lat" = $2, "lng" = $3, "updated_at" = now(),
+            "elevation" = CASE WHEN "elevation" IS NULL OR to_jsonb("elevation") = "meta"->'position'->'alt' THEN $6::float8 ELSE "elevation" END,
             "meta" = jsonb_set(CASE jsonb_typeof("meta") WHEN 'object' THEN "meta" ELSE '{}' END, '{position}', $4::jsonb)
       WHERE "id" = $1
         AND CASE jsonb_typeof("meta"->'position'->'at') WHEN 'number' THEN ("meta"->'position'->>'at')::numeric ELSE 0 END < $5`,
-    [device.id, said.lat, said.lng, JSON.stringify(said), said.at],
+    [device.id, said.lat, said.lng, JSON.stringify(said), said.at, said.alt ?? null],
   );
   if (moved) await Device.forget([device]);
 };

@@ -1,7 +1,6 @@
 import { In } from "@similie/ellipsies";
 import { Device, DeviceProfile, DeviceSensor, DeviceSensorSetting, Highlight, Site } from "../../models";
 import type { FlowDocument } from "../../models/types";
-import { elevationOf } from "../position";
 import { mentioned } from "./document";
 import { meaningOf } from "./meaning";
 import type { Around, Tools } from "./run";
@@ -22,7 +21,7 @@ export const deviceAround = async (id: string | null | undefined): Promise<Aroun
     name,
     lat,
     lng,
-    elevation: elevationOf(device),
+    elevation: device.elevation ?? null,
     site: site && { id: site.id, name: site.name, timezone: site.timezone },
     profile: profile && { id: profile.id, name: profile.name },
   };

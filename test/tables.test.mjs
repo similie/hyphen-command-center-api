@@ -121,7 +121,7 @@ test("bars that are there already add up over a longer time, and only once", asy
   assert.equal((await kinds()).Level, "average", "somebody chose that");
 });
 
-test("finished firmware needs one table, one column and the words for two commands, which somebody may have written already", async () => {
+test("finished firmware needs one table, two columns and the words for two commands, which somebody may have written already", async () => {
   const { name, db } = await old(FILL);
   assert.equal((await update(name)).code, 0);
   const whole = await layout(db);
@@ -130,6 +130,7 @@ test("finished firmware needs one table, one column and the words for two comman
   // As it was in 2.4.0, where somebody changed the words for another command.
   await db.query("drop table firmware");
   await db.query("alter table device_profile drop column firmware");
+  await db.query("alter table device drop column elevation");
   await db.query("delete from schema_migration where name = '2027-01 finished firmware'");
   await db.query("delete from command_description where name in ('changeSettings', 'getPosition', 'forgetPhones')");
   const again = await update(name);

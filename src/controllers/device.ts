@@ -23,8 +23,9 @@ import { UUID } from "@similie/hyphen-command-server-types";
 import { DeviceConfig, SourceRepository } from "src/models";
 import { DeviceSensor, Sensor } from "src/models/sensor";
 import DeviceSensorSetting from "src/models/device-sensor-setting";
-import { checkDeviceSite, checkProfile, forgetSource } from "src/services/check";
+import { checkDevice, checkProfile, forgetSource } from "src/services/check";
 import { checkNoFlowsFrom } from "src/services/flows/manage";
+import { whenMoved } from "src/services/position";
 import { addSensor, askForSensors, removeSensor } from "src/services/sensor";
 import {
   dayOfReadings,
@@ -111,33 +112,33 @@ export class DeviceController extends EllipsiesController<Device> {
   })
   public override async create(@Body() body: Partial<Device>): Promise<Device> {
     checkIdentity(body);
-    await checkDeviceSite(body);
+    await checkDevice(body);
     const device = await Device.createDevice(body);
     return device;
   }
 
   public override async seek(body: IModelSeekValues<Device>) {
     checkIdentity(body?.initialValues);
-    await checkDeviceSite(body?.initialValues);
+    await checkDevice(body?.initialValues);
     return super.seek(body);
   }
 
   public override async update(body: IModelUpdateValues<Device>) {
     checkIdentity(body?.update);
-    await checkDeviceSite(body?.update);
+    await checkDevice(body?.update);
     const devices = await super.update(body);
     await Device.forget([devices ?? []].flat() as Device[]);
     return devices;
   }
 
   public override async updateOne(id: number, body: Partial<Device>) {
-    await checkDeviceSite(body);
+    await checkDevice(body);
     const where = { id: id as unknown as UUID };
     const current = await Device.findOne({ where });
     if (body?.identity !== undefined && body.identity !== current?.identity) {
       checkIdentity(body);
     }
-    const device = await super.updateOne(id, body);
+    const device = await super.updateOne(id, whenMoved(current, body));
     if (current) await Device.forget([current]);
     return device;
   }

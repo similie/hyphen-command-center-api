@@ -60,12 +60,18 @@ describe("where a device is", () => {
     }
   });
 
-  test("comes with its elevation for programs and agents, until somebody moves it", async () => {
+  test("comes with its elevation everywhere, until somebody moves it", async () => {
     const site = await make("sites", { name: `Hill ${randomUUID()}`, timezone: "America/Bogota" });
     const device = await onlineDevice({ name: `Peak ${randomUUID()}`, site: site.id });
     const all = async () => {
       const [found] = (await read("devices", { site: site.id })).items;
       const [named] = (await use("find_devices", { text: device.name })).devices;
+      const one = (await call("GET", `devices/${device.id}`, { as: VISITOR })).json;
+      const listed = (await call("GET", "devices", { as: VISITOR })).json.find(({ id }) => id === device.id);
+      const [latest] = (await call("GET", "devices/latest", { as: VISITOR, query: { device: device.id } })).json;
+      const places = [found, named, one, listed, latest.device].map(({ lat, lng }) => [lat, lng].map((value) => value?.toFixed(5)));
+      assert.equal(new Set(places.map(String)).size, 1, `the same place for everybody: ${places.join(" ")}`);
+      assert.deepEqual([one.elevation, listed.elevation, latest.device.elevation], Array(3).fill(found.elevation));
       return [found.elevation, named.elevation_m];
     };
     assert.deepEqual(await all(), [null, undefined]);
@@ -73,6 +79,42 @@ describe("where a device is", () => {
     assert.deepEqual(await all(), [149, 149]);
     await put(device, { lat: 5 });
     assert.deepEqual(await all(), [null, undefined], "it was measured somewhere else");
+  });
+
+  test("keeps an elevation that somebody typed in, also when the device looks again", async () => {
+    const device = await onlineDevice({ lat: 1, lng: 2 });
+    const height = async () => (await sql("select elevation from device where id = $1", [device.id]))[0].elevation;
+    const at = now();
+    const steps = [
+      ["typed in", () => put(device, { elevation: 152.35 }), 152.35],
+      ["the device looks", () => beat(device, { at: at - 50, ...HERE }), 152.35],
+      ["somebody moves it", () => put(device, { lat: 5, lng: 6 }), 152.35],
+      ["somebody empties it", () => put(device, { elevation: null }), null],
+      ["the same heartbeat again", () => beat(device, { at: at - 50, ...HERE }), null],
+      ["the device looks", () => beat(device, { at: at - 40, ...HERE, alt: 148.7 }), 148.7],
+      ["it looks again", () => beat(device, { at: at - 30, ...HERE, alt: 150 }), 150],
+      ["somebody writes the same place", () => put(device, { lat: HERE.lat, lng: HERE.lng, notes: "On the roof" }), 150],
+      ["it hears few satellites somewhere", () => beat(device, { at: at - 20, ...HERE, sat: 9 }), null],
+      ["it looks outdoors", () => beat(device, { at: at - 10, ...HERE }), 149],
+      ["somebody moves it and knows how high", () => put(device, { lat: 5, lng: 6, elevation: 0 }), 0],
+      ["it looks once more", () => beat(device, { at, ...HERE }), 0],
+    ];
+    for (const [what, step, expected] of steps) {
+      const answer = await step();
+      if (answer) assert.equal(answer.status, 200, `${what}: ${answer.text}`);
+      assert.equal(await height(), expected, what);
+    }
+    assert.equal((await of(device)).meta.position.alt, 149, "what GPS measured is still known");
+  });
+
+  test("refuses an elevation that can't be", async () => {
+    const device = await onlineDevice({ elevation: 12.5 });
+    for (const elevation of ["high", "12", 10001, -12001, true, {}]) {
+      const answer = await put(device, { elevation });
+      assert.equal(answer.status, 400, JSON.stringify(elevation));
+      assert.match(answer.text, /elevation must be a number of metres/);
+    }
+    assert.equal((await call("GET", `devices/${device.id}`, { as: ADMIN })).json.elevation, 12.5);
   });
 
   test("has no elevation with few satellites, because that can be far off", async () => {

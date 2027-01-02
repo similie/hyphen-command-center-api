@@ -278,6 +278,14 @@ export class Device extends EllipsiesBaseModelUUID {
     nullable: true,
   })
   public lng?: number;
+
+  /** In metres above the sea. Somebody typed it in, or the device measured it with GPS. */
+  @Column("float8", {
+    name: "elevation",
+    nullable: true,
+  })
+  public elevation?: number | null;
+
   @Column("uuid", {
     name: "owner",
     nullable: true,

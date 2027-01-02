@@ -76,7 +76,7 @@ export type ShownDevice = {
   heardAt: string | null;
   lat: number | null;
   lng: number | null;
-  /** In metres above the sea, when the device measured its place with GPS. */
+  /** In metres above the sea: typed in, or measured by the device with GPS. */
   elevation: number | null;
 };
 export const shown = (found: Found): ShownDevice => ({

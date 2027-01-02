@@ -1,6 +1,5 @@
 import { type DataSource, DataSourceRegistry } from "@similie/ellipsies";
 import { SILENT_FOR } from "../models/silent-for";
-import { ELEVATION } from "./position";
 import { NOT_READINGS } from "./readings";
 
 /** What agents and apps both ask about the fleet. Each only gets the sites of its connection. */
@@ -22,7 +21,7 @@ export type Found = {
   notes: string | null;
   lat: number | null;
   lng: number | null;
-  /** In metres above the sea, as its GPS measured it. */
+  /** In metres above the sea. */
   elevation: number | null;
   heard: Date | null;
   online: boolean;
@@ -33,7 +32,7 @@ export type Found = {
   timezone: string | null;
 };
 export const COLUMNS = `"d"."id", "d"."name", "d"."identity", "d"."notes", "d"."lat", "d"."lng",
-  ${ELEVATION} AS "elevation",
+  "d"."elevation",
   "d"."last_touched" AS "heard", ${ONLINE} AS "online", "d"."profile" AS "profile_id",
   "p"."name" AS "profile", "s"."id" AS "site_id", "s"."name" AS "site", "s"."timezone"`;
 

@@ -88,9 +88,16 @@ export const checkSite = (values: Partial<Site>, whole: boolean) => {
   return tidy;
 };
 
+/** From the deepest sea to above the highest mountain. */
+export const isElevation = (value: unknown): value is number =>
+  typeof value === "number" && value >= -12_000 && value <= 10_000;
+
 /** For everything that saves devices. */
-export const checkDeviceSite = async (values?: object) => {
-  for (const { site } of [values ?? {}].flat() as { site?: unknown }[]) {
+export const checkDevice = async (values?: object) => {
+  for (const { site, elevation } of [values ?? {}].flat() as { site?: unknown; elevation?: unknown }[]) {
+    if (elevation !== undefined && elevation !== null && !isElevation(elevation)) {
+      refuse("The elevation must be a number of metres between -12000 and 10000");
+    }
     if (site === undefined || site === null) continue;
     if (!isId(site) || !(await Site.existsBy({ id: site as UUID }))) {
       refuse("There is no such site");
