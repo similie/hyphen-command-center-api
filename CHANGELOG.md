@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## 2.5.0 (2027-01-02)
+
+Goes together with Command Center 2.5.0. **Before you start it:** make a backup of the database and run `npm run migrate`. It adds the table `firmware`, the
+column `firmware` to `device_profile`, the column `elevation` to `device`, and descriptions of two functions. Devices, profiles and messages stay as they are.
+
+### Features
+
+* **Finished firmware:** HyphenOS 0.2.0 and later comes built once for every board of a kind, and signed. Hyphen looks for new versions once a day, or takes a file by hand, and only keeps one that is signed with a key it trusts. The board checks the same signature again. A profile says whether its devices get it. Until then every device gets an own build, as before
+* What belongs to one board, such as its certificate, its server and its WiFi, is written beside the firmware over USB. Over the air only the firmware is sent
+* `POST /devices/settings` sends a device another WiFi or APN without new firmware. The device goes back by itself when it can't reach the server with them. What works also counts for the next flash. It needs HyphenOS 0.2.0
+* A device with GPS finds its own place with the function `getPosition` and is put there on the map, with its elevation when it heard enough satellites
+* `elevation` of a device, in metres above the sea, can also be typed in. One that was typed in stays when the device looks for its place. It comes with `lat` and `lng` wherever devices are read, also for apps, agents and flows
+* `FIRMWARE_REPOSITORY` and `FIRMWARE_KEYS` are for your own versions of HyphenOS. Both are optional, see the README
+
+### Changes
+
+* An APN that somebody set next to the device with the phone app counts for the next flash, once the device says that it kept it
+* `setApn` is described with everything a device can answer. A description that you changed yourself stays
+* When somebody moves a device to another place without giving an elevation, one that came from GPS is removed
+
 ## 2.4.0 (2027-01-01)
 
 Goes together with Command Center 2.4.0. **Before you start it:** make a backup of the database and run `npm run migrate`. It adds three tables, `reading_hour`,
