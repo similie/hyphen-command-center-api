@@ -52,7 +52,7 @@ to six digits stay exactly as they were.
 | Topic | What it is for |
 | --- | --- |
 | `Hy/Post/Register/{identity}` | A device says which functions and variables it has |
-| `Hy/Post/Heartbeat/{identity}` | Its health: battery, signal, how long it has been running. After its function `getPosition` also where it is, in `sys.gps`: that becomes its place on the map with its elevation, once for each time it looked. An elevation that somebody typed in stays |
+| `Hy/Post/Heartbeat/{identity}` | Its health: battery, signal, how long it has been running. After its function `getPosition` also where it is, in `sys.gps`: that becomes its place on the map with its elevation, once for each time it looked. An elevation from fewer than 16 satellites can be far off, so it waits as `rough` in `meta.position` until somebody accepts it. One that somebody typed in stays |
 | `Hy/Post/{anything}/{identity}` | Measurements |
 | `Hy/Post/Function/{identity}/{name}/{request}` | An order to a device |
 | `Hy/Post/Function/Result/{identity}/{name}/{request}` | Its answer. The same with `Variable` to ask for a value |

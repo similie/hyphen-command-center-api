@@ -25,7 +25,7 @@ import { DeviceSensor, Sensor } from "src/models/sensor";
 import DeviceSensorSetting from "src/models/device-sensor-setting";
 import { checkDevice, checkProfile, forgetSource } from "src/services/check";
 import { checkNoFlowsFrom } from "src/services/flows/manage";
-import { whenMoved } from "src/services/position";
+import { afterMove } from "src/services/position";
 import { addSensor, askForSensors, removeSensor } from "src/services/sensor";
 import {
   dayOfReadings,
@@ -127,7 +127,9 @@ export class DeviceController extends EllipsiesController<Device> {
     checkIdentity(body?.update);
     await checkDevice(body?.update);
     const devices = await super.update(body);
-    await Device.forget([devices ?? []].flat() as Device[]);
+    const changed = [devices ?? []].flat() as Device[];
+    await afterMove(changed, body.update as Partial<Device>);
+    await Device.forget(changed);
     return devices;
   }
 
@@ -138,7 +140,8 @@ export class DeviceController extends EllipsiesController<Device> {
     if (body?.identity !== undefined && body.identity !== current?.identity) {
       checkIdentity(body);
     }
-    const device = await super.updateOne(id, whenMoved(current, body));
+    const device = await super.updateOne(id, body);
+    await afterMove([device], body);
     if (current) await Device.forget([current]);
     return device;
   }

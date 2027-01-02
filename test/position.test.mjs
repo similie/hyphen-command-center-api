@@ -20,6 +20,18 @@ const beat = async (device, gps) => {
 };
 const of = async (device) => (await sql("select lat, lng, meta from device where id = $1", [device.id]))[0];
 const put = (device, body) => call("PUT", `devices/${device.id}`, { as: ADMIN, body });
+/** The same as the page of a device does it. */
+const edit = (device, body) => call("PUT", "devices", { as: MANAGER, body: { query: { id: device.id }, update: body } });
+const height = async (device) => (await sql("select elevation from device where id = $1", [device.id]))[0].elevation;
+const walk = async (device, steps) => {
+  for (const [what, step, expected] of steps) {
+    const answer = await step();
+    if (answer) assert.equal(answer.status, 200, `${what}: ${answer.text}`);
+    assert.equal(await height(device), expected, what);
+  }
+};
+/** So many metres to the north. */
+const north = (metres) => ({ ...HERE, lat: HERE.lat + metres / 111_320 });
 
 describe("where a device is", () => {
   test("is saved with how good it is, and nothing else of the device changes", async () => {
@@ -83,9 +95,8 @@ describe("where a device is", () => {
 
   test("keeps an elevation that somebody typed in, also when the device looks again", async () => {
     const device = await onlineDevice({ lat: 1, lng: 2 });
-    const height = async () => (await sql("select elevation from device where id = $1", [device.id]))[0].elevation;
     const at = now();
-    const steps = [
+    await walk(device, [
       ["typed in", () => put(device, { elevation: 152.35 }), 152.35],
       ["the device looks", () => beat(device, { at: at - 50, ...HERE }), 152.35],
       ["somebody moves it", () => put(device, { lat: 5, lng: 6 }), 152.35],
@@ -94,16 +105,12 @@ describe("where a device is", () => {
       ["the device looks", () => beat(device, { at: at - 40, ...HERE, alt: 148.7 }), 148.7],
       ["it looks again", () => beat(device, { at: at - 30, ...HERE, alt: 150 }), 150],
       ["somebody writes the same place", () => put(device, { lat: HERE.lat, lng: HERE.lng, notes: "On the roof" }), 150],
-      ["it hears few satellites somewhere", () => beat(device, { at: at - 20, ...HERE, sat: 9 }), null],
+      ["it hears few satellites at the same place", () => beat(device, { at: at - 25, ...north(30), sat: 9 }), 150],
+      ["it hears few satellites somewhere else", () => beat(device, { at: at - 20, ...north(110), sat: 9 }), null],
       ["it looks outdoors", () => beat(device, { at: at - 10, ...HERE }), 149],
       ["somebody moves it and knows how high", () => put(device, { lat: 5, lng: 6, elevation: 0 }), 0],
       ["it looks once more", () => beat(device, { at, ...HERE }), 0],
-    ];
-    for (const [what, step, expected] of steps) {
-      const answer = await step();
-      if (answer) assert.equal(answer.status, 200, `${what}: ${answer.text}`);
-      assert.equal(await height(), expected, what);
-    }
+    ]);
     assert.equal((await of(device)).meta.position.alt, 149, "what GPS measured is still known");
   });
 
@@ -117,14 +124,48 @@ describe("where a device is", () => {
     assert.equal((await call("GET", `devices/${device.id}`, { as: ADMIN })).json.elevation, 12.5);
   });
 
-  test("has no elevation with few satellites, because that can be far off", async () => {
+  test("with few satellites it can be far off, so it waits until somebody accepts it", async () => {
     const device = await onlineDevice();
     const at = now();
-    await beat(device, { at: at - 60, ...HERE, sat: 15 });
     const { alt, ...rest } = HERE;
-    assert.deepEqual((await of(device)).meta.position, { at: at - 60, ...rest, sat: 15 });
-    await beat(device, { at, ...HERE, sat: 16 });
-    assert.equal((await of(device)).meta.position.alt, alt);
+    const position = async () => (await of(device)).meta.position;
+    await beat(device, { at: at - 60, ...HERE, sat: 15 });
+    assert.deepEqual(await position(), { at: at - 60, ...rest, sat: 15, rough: alt });
+    assert.equal(await height(device), null);
+    await walk(device, [
+      ["somebody accepts it", () => edit(device, { elevation: alt }), alt],
+      ["the same heartbeat again", () => beat(device, { at: at - 60, ...HERE, sat: 15 }), alt],
+      ["it looks again with few", () => beat(device, { at: at - 50, ...north(-20), alt: 163, sat: 13 }), alt],
+    ]);
+    assert.deepEqual([(await position()).alt, (await position()).rough], [alt, undefined], "one is enough");
+    await walk(device, [
+      ["it hears enough", () => beat(device, { at: at - 40, ...HERE, alt: 152, sat: 16 }), 152],
+      ["it is somewhere else, with few", () => beat(device, { at: at - 30, ...north(500), alt: 90, sat: 12 }), null],
+      ["somebody accepts that", () => edit(device, { elevation: 90 }), 90],
+      ["it is somewhere else again", () => beat(device, { at: at - 20, ...HERE, alt: 148, sat: 12 }), null],
+      ["somebody knows better", () => edit(device, { elevation: 150.5 }), 150.5],
+      ["it looks with few", () => beat(device, { at: at - 10, ...HERE, alt: 140, sat: 12 }), 150.5],
+      ["and with enough", () => beat(device, { at, ...HERE, sat: 20 }), 150.5],
+    ]);
+    const other = await onlineDevice();
+    await beat(other, { at, ...HERE, sat: 3 });
+    assert.equal((await of(other)).meta.position.rough, undefined, "three say nothing about the height");
+  });
+
+  test("an elevation by GPS only counts where it was measured, however somebody moves the device", async () => {
+    for (const change of [put, edit]) {
+      for (const sat of [20, 13]) {
+        const device = await onlineDevice();
+        await beat(device, { at: now(), ...HERE, sat });
+        if (sat < 16) await edit(device, { elevation: HERE.alt });
+        assert.equal((await change(device, { notes: "On the roof" })).status, 200);
+        assert.equal(await height(device), HERE.alt);
+        const moved = await change(device, { lat: 5, lng: 6 });
+        assert.equal(moved.status, 200, moved.text);
+        const [answer] = [moved.json].flat();
+        assert.deepEqual([answer.lat, answer.elevation, await height(device)], [5, null, null], `${change.name} ${sat}`);
+      }
+    }
   });
 
   test("is there without details that make no sense", async () => {
