@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## 2.5.1 (2027-01-02)
+
+Goes together with Command Center 2.5.1. The database needs no update after 2.5.0.
+
+### Features
+
+* An elevation that GPS measured with fewer than 16 satellites is no longer thrown away. It waits as `rough` in `meta.position` of the device until somebody accepts it. Apps, agents and flows only get it after that
+
+### Fixes
+
+* A device that looks for its place again and hears fewer satellites this time keeps the elevation it has, as long as it didn't move by more than 50 metres
+* An elevation by GPS is removed when somebody moves the device on its page. Until now it stayed there
+
 ## 2.5.0 (2027-01-02)
 
 Goes together with Command Center 2.5.0. **Before you start it:** make a backup of the database and run `npm run migrate`. It adds the table `firmware`, the
